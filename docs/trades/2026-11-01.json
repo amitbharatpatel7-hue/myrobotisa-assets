@@ -1,0 +1,65 @@
+{
+ "decided_at": "2026-11-01T08:19:22Z",
+ "env": "live",
+ "halted": false,
+ "nonce": "42d322908b6098341057d1301aeec0ff",
+ "orders": [
+  {
+   "est_value": 204.16,
+   "quantity": -4.956,
+   "reason": "no longer in strategy portfolio",
+   "side": "SELL",
+   "sleeve": "satellite",
+   "symbol": "HPE"
+  },
+  {
+   "est_value": 96.68,
+   "quantity": -0.3052,
+   "reason": "no longer in strategy portfolio",
+   "side": "SELL",
+   "sleeve": "satellite",
+   "symbol": "DELL"
+  },
+  {
+   "est_value": 183.69,
+   "quantity": -1.2423,
+   "reason": "no longer in the pot's target",
+   "side": "SELL",
+   "sleeve": "moonshot",
+   "symbol": "MRVL"
+  }
+ ],
+ "risk_profile": "adventurous",
+ "version": 1,
+ "week": "2026-11-01",
+ "fills": [
+  {
+   "symbol": "HPE",
+   "side": "SELL",
+   "quantity": 4.956,
+   "intended_value": 204.16,
+   "fill_value": 204.62,
+   "status": "FILLED"
+  },
+  {
+   "symbol": "DELL",
+   "side": "SELL",
+   "quantity": 0.3052,
+   "intended_value": 96.68,
+   "fill_value": 96.05,
+   "status": "FILLED"
+  },
+  {
+   "symbol": "MRVL",
+   "side": "SELL",
+   "quantity": 1.2423,
+   "intended_value": 183.69,
+   "fill_value": 176.71,
+   "status": "FILLED"
+  }
+ ],
+ "sha256": "716ff50c0ebe9151d5d141eb1b58717e45f7c3bf184a364d83dcc6e34e0dc351",
+ "commitment_matches": true,
+ "commitment_published_at": "2026-11-01T08:19:22Z",
+ "revealed_at": "2026-11-30T21:32:04Z"
+}
