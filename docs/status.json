@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T03:24:58Z",
- "weeks_run": 11,
+ "generated_at": "2026-11-30T21:32:00Z",
+ "weeks_run": 12,
  "missed_weeks": 0,
  "first_run_at": "2026-09-10T14:43:56Z",
- "last_run_at": "2026-11-22T16:16:56Z",
- "orders_sent": 40,
+ "last_run_at": "2026-11-29T16:57:01Z",
+ "orders_sent": 41,
  "trading": "running"
 }
