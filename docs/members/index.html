@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="The My Robot I.S.A. members area: lessons, your copy of the code, your app and your membership.">
 <meta name="theme-color" content="#34003B">
-<meta name="mri-version" content="126">
+<meta name="mri-version" content="127">
 <!-- 26 Oct 2026 (Amit): the members area is not an app any more. The only home-screen app is the member's dashboard. -->
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Robot I.S.A.">
@@ -533,6 +533,7 @@
   .ac-note{border-left:3px solid var(--amber);padding:2px 0 2px 12px;margin:14px 0 0}
   .ac-alert{border:2px solid var(--pink-ink);border-radius:14px;padding:12px 14px;margin:10px 0 16px;font-size:14px;line-height:1.5;background:var(--deep)}
   .ac-alert b{color:var(--pink-ink)}
+  .ac-alert.pay-ok{border-color:var(--green);font-size:15px} .ac-alert.pay-ok b{color:var(--green)}
   .ac-link{max-width:620px;margin:14px auto 18px}
   .ac-done{border:1px solid var(--green);border-radius:14px;padding:12px 14px;margin-top:10px;font-size:14px;line-height:1.55}
   .btn.danger{border-color:var(--pink-ink);color:var(--pink-ink);background:transparent} .btn.danger:hover{color:var(--pink-ink)}
@@ -676,6 +677,12 @@
 
     <a class="pg-back" href="#home" id="pg-back">&larr; Members area</a>
     <div class="ac-alert" id="ac-home-del" data-page="home" role="alert" hidden><b>Your account will be deleted on <span id="ac-home-on"></span>.</b> Changed your mind? <a href="#help" style="font-weight:800">Keep my account</a></div>
+    <!-- 1 Dec 2026 (Amit, after paying for Robot Care live): coming back from Stripe showed the ordinary home page, so
+         "you can't tell if the payment went through". This says so, in words, the moment they land. -->
+    <div class="ac-alert pay-ok" id="pay-ok" data-page="home" role="status" aria-live="polite" hidden>
+      <b id="pay-ok-h"></b> <span id="pay-ok-p"></span>
+      <div class="row" style="margin-top:10px"><a class="btn sm" href="#help" data-go="help">See your membership</a><button class="btn ghost sm" type="button" id="pay-ok-x">OK</button></div>
+    </div>
     <section class="hello" data-page="home">
       <div>
         <h1 id="hi">Welcome <span class="p">back</span></h1>
@@ -1516,6 +1523,7 @@
     document.querySelectorAll(".pv-only").forEach(function (el) { el.hidden = !m.preview_videos; });
     document.querySelectorAll(".npv-only").forEach(function (el) { el.hidden = !!m.preview_videos; });   // Start here folds into Set up my robot
     rcfNav(); acInit(); eaInit();
+    payBack(m);
     renderDash(); renderAll(); show("home"); if (gcur.id) guideVideo(gcur.id); passkeyCard(); loadNotes(); loadGuides(); rcfLoad(location.hash === "#fixes"); if (location.hash === "#mydash") dashOpen(false);
     // #372: an Approve link from an email lands here (#approvals): approvals happen on your own dashboard, with Face ID.
     if (location.hash === "#approvals") { var du = String(me.dashboard_url || "");
@@ -2597,6 +2605,32 @@
   // Robot Care's own GitHub App, so the member never needs GitHub. Ask a question calls robot-care-ask.
   // ---- Payments (20 Nov 2026, hub D27): Stripe's hosted pages. Manage membership opens Stripe's customer portal
   // (card, receipts, cancel Robot Care); the owner's test card buttons open Checkout. Both go through the stripe function.
+  // Back from Stripe: ?robot_care=on, ?renewed=1 or ?welcome=1 (set as the success address in stripe/core.js). Stripe
+  // only sends people there after a successful payment. Our own record arrives by webhook a moment later, so if it
+  // isn't here yet the page says so and looks again (three tries), instead of showing "Not switched on" after paying.
+  function payBack(m) {
+    var q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
+    var kind = q.get("robot_care") === "on" ? "care" : q.get("renewed") === "1" ? "renewal" : q.get("welcome") === "1" ? "kit" : "";
+    if (!kind) return;
+    var landed = kind === "care" ? !!m.robot_care && /^(active|trialing|past_due)$/.test(m.robot_care_sub_status || "") : true;
+    var tries = 0; try { tries = +sessionStorage.getItem("mri-pay-wait") || 0; } catch (e) {}
+    var h = $("pay-ok-h"), p = $("pay-ok-p");
+    if (!landed && tries < 3) {
+      h.textContent = "Payment received."; p.textContent = "Switching Robot Care on. This takes a few seconds.";
+      $("pay-ok").hidden = false;
+      try { sessionStorage.setItem("mri-pay-wait", String(tries + 1)); } catch (e) {}
+      setTimeout(function () { location.reload(); }, 4000); return;
+    }
+    try { sessionStorage.removeItem("mri-pay-wait"); } catch (e) {}
+    h.textContent = "Payment received.";
+    p.textContent = kind === "care" ? (landed ? "Robot Care is on: £10 a month, and you can cancel any time in one tap. Stripe has emailed your receipt."
+        : "Thank you. Robot Care is taking longer than usual to switch on. If it still shows as off in a few minutes, email hello@myrobotisa.com and we'll sort it.")
+      : kind === "renewal" ? "Your updates are renewed" + (m.updates_until ? " until " + fmtDate(m.updates_until) : "") + ". Stripe has emailed your receipt."
+      : "Welcome. Your membership is set up. Stripe has emailed your receipt.";
+    $("pay-ok").hidden = false;
+    try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
+  }
+  $("pay-ok-x").addEventListener("click", function () { $("pay-ok").hidden = true; });
   function payMsg(t) { var m = $("pay-msg"); m.textContent = t || ""; m.hidden = !t; }
   function payGo(route, body, btn) {
     if (btn.disabled) return; btn.disabled = true; payMsg("");
