@@ -101,6 +101,10 @@ def order(founding):
             "html": _pre(html, "Your payment went through. Sign in with this email to set up your robot."), "text": text}
 
 
+# Amit's pick on 1 Dec 2026 ("E1"): the paper-plane robot, now also holding a bank card. docs/email/robot-refund.png.
+REFUND_ROBOT = SITE + "/email/robot-refund.png"
+
+
 def refund(has_copy):
     """has_copy: the member set up their robot, so a copy of the code sits in their own GitHub account (members.repo_url).
     Someone who cancels before opening the code has nothing to delete, and is told so (Amit, 1 Dec 2026: "how will a
@@ -134,7 +138,7 @@ def refund(has_copy):
          "link": ("Terms of sale and refunds", TERMS)},
     ]
     html = L.render("Your refund is", "My Robot I.S.A.", "We've sent your money back to the card you paid with.", blocks,
-                    footnote=FOOT, brand=L.MRI_BRAND, internal=False, label="Refund", mood=L.MOODS["sent"],
+                    footnote=FOOT, brand=L.MRI_BRAND, internal=False, label="Refund", mood=REFUND_ROBOT,
                     hero={"accent": "on its way"})
     text = ("MY ROBOT I.S.A.\nYour refund is on its way\nWe've sent your money back to the card you paid with.\n\n"
             "YOUR REFUND\nAmount: @@AMOUNT@@\nRefunded on: @@REFUNDED_ON@@\nGoes back to: the card you paid with\n"
