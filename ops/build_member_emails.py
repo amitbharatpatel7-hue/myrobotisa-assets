@@ -149,9 +149,34 @@ def refund(has_copy):
             "html": _pre(html, "We've refunded your payment to the card you paid with."), "text": text}
 
 
+def care_ending():
+    """DRAFT for Amit, 1 Dec 2026: the reminder the members area already promises ("We email you first") before a
+    founding member's free year of Robot Care ends. Preview only: nothing sends it yet, and it is not in emails.js.
+    The first free years end in autumn 2027, so the sender (a daily check) can follow once the words are agreed."""
+    blocks = [
+        {"heading": "Does it need me?", "status": ("Only if you want it", "amber"), "accent": True,
+         "prose": ["Your free year of Robot Care ends on @@CARE_UNTIL@@. If you do nothing, it simply switches off that "
+                   "day and you are never charged. To keep it, switch it on in the members area."]},
+        {"heading": "If you keep it", "status": ("£10 a month", "green"),
+         "ticks": ["Robot Care keeps watching every run of your robot",
+                   "When one fails, the fix is written and tested for you",
+                   "A person steps in when it can't be sorted",
+                   "Cancel any time in one tap, from the members area"],
+         "link": ("Switch on Robot Care", MEMBERS + "#help")},
+        {"heading": "If you don't",
+         "prose": ["Your robot carries on running exactly as it does today. You keep your code, your lessons and your "
+                   "updates. The only change is that nobody is watching for failed runs, so fixes are yours to make. "
+                   "You can switch Robot Care back on whenever you like."]},
+    ]
+    html = L.render("Your free year", "Robot Care", ["Free until ", ("@@CARE_UNTIL@@", "gain"), ". After that it's your choice."],
+                    blocks, footnote=FOOT, brand=L.MRI_BRAND, internal=False, label="Robot Care", mood=L.MOODS["reminder"],
+                    hero={"accent": "ends soon", "button": ("Open the members area", MEMBERS + "#help", True)})
+    return {"subject": "Your free year of Robot Care ends on @@CARE_UNTIL@@", "html": _pre(html, "Nothing is charged unless you choose to keep it."), "text": ""}
+
+
 SAMPLE = {"@@EMAIL@@": "sam@example.com", "@@PAID_ON@@": "5 January 2027", "@@UPDATES_UNTIL@@": "5 January 2028",
           "@@AMOUNT@@": "£99.00", "@@REFUNDED_ON@@": "9 January 2027",
-          "@@REPO_URL@@": "https://github.com/sam-example/my-robot-isa", "@@CARD@@": "Your Visa card ending 4242"}
+          "@@REPO_URL@@": "https://github.com/sam-example/my-robot-isa", "@@CARD@@": "Your Visa card ending 4242", "@@CARE_UNTIL@@": "14 October 2027"}
 
 
 def _inline_images(html):
@@ -221,7 +246,8 @@ def main():
     out = HERE / "out"
     out.mkdir(exist_ok=True)
     for name, t in (("member-order-founding", order(True)), ("member-order-standard", order(False)),
-                    ("member-refund-with-robot", refund(True)), ("member-refund-not-set-up", refund(False))):
+                    ("member-refund-with-robot", refund(True)), ("member-refund-not-set-up", refund(False)),
+                    ("draft-robot-care-ending", care_ending())):
         html = t["html"]
         for k, v in SAMPLE.items():
             html = html.replace(k, v)
