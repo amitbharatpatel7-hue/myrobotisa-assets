@@ -129,7 +129,7 @@ def refund(has_copy):
         need_text = "DOES IT NEED ME?\nNo. You hadn't set up your robot yet, so there's nothing to delete or switch off.\n\n"
     blocks = [
         {"heading": "Your refund", "status": ("Refunded", "green"),
-         "kv": [("Amount", "@@AMOUNT@@"), ("Refunded on", "@@REFUNDED_ON@@"), ("Goes back to", "The card you paid with"),
+         "kv": [("Amount", "@@AMOUNT@@"), ("Refunded on", "@@REFUNDED_ON@@"), ("Goes back to", "@@CARD@@"),
                 ("Arrives in", "5 to 10 days, depending on your bank")]},
         *need,
         {"heading": "Anything wrong?",
@@ -141,7 +141,7 @@ def refund(has_copy):
                     footnote=FOOT, brand=L.MRI_BRAND, internal=False, label="Refund", mood=REFUND_ROBOT,
                     hero={"accent": "on its way"})
     text = ("MY ROBOT I.S.A.\nYour refund is on its way\nWe've sent your money back to the card you paid with.\n\n"
-            "YOUR REFUND\nAmount: @@AMOUNT@@\nRefunded on: @@REFUNDED_ON@@\nGoes back to: the card you paid with\n"
+            "YOUR REFUND\nAmount: @@AMOUNT@@\nRefunded on: @@REFUNDED_ON@@\nGoes back to: @@CARD@@\n"
             "Arrives in: 5 to 10 days, depending on your bank\n\n" + need_text +
             "ANYTHING WRONG?\nYour membership, updates and Robot Care have now ended. If this refund is a surprise, or it "
             f"hasn't reached you after 10 days, just reply to this email.\nTerms of sale and refunds: {TERMS}\n\n--\n" + FOOT)
@@ -151,7 +151,7 @@ def refund(has_copy):
 
 SAMPLE = {"@@EMAIL@@": "sam@example.com", "@@PAID_ON@@": "5 January 2027", "@@UPDATES_UNTIL@@": "5 January 2028",
           "@@AMOUNT@@": "£99.00", "@@REFUNDED_ON@@": "9 January 2027",
-          "@@REPO_URL@@": "https://github.com/sam-example/my-robot-isa"}
+          "@@REPO_URL@@": "https://github.com/sam-example/my-robot-isa", "@@CARD@@": "Your Visa card ending 4242"}
 
 
 def _inline_images(html):
@@ -203,10 +203,11 @@ def build_js():
             "  return make(founding ? t.order_founding : t.order_standard, { EMAIL: email, PAID_ON: paidOn, UPDATES_UNTIL: updatesUntil });\n"
             "}\n\n"
             "// repoUrl: the member's own copy on GitHub, if they made one. Only a github.com address is ever linked.\n"
-            "export async function refundEmail({ amount, refundedOn, repoUrl }) {\n"
+            "// card: e.g. \"Your Visa card ending 4242\" (Amit, 1 Dec 2026), when Stripe tells us; otherwise the general wording.\n"
+            "export async function refundEmail({ amount, refundedOn, repoUrl, card }) {\n"
             "  const t = await templates();\n"
             "  const copy = /^https:\\/\\/github\\.com\\/[\\w.-]+\\/[\\w.-]+\\/?$/.test(repoUrl || \"\");\n"
-            "  return make(copy ? t.refund_copy : t.refund_none, { AMOUNT: amount, REFUNDED_ON: refundedOn, REPO_URL: repoUrl });\n"
+            "  return make(copy ? t.refund_copy : t.refund_none, { AMOUNT: amount, REFUNDED_ON: refundedOn, REPO_URL: repoUrl, CARD: card || \"The card you paid with\" });\n"
             "}\n")
 
 

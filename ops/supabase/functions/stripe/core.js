@@ -139,6 +139,15 @@ const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || null;
 // been recorded, and a 500 would only make Stripe send the event again. example.com is the payments simulation.
 const longDate = (ms) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" });
 const pounds = (pence) => "£" + (Number(pence || 0) / 100).toFixed(2);
+// "Your Visa card ending 4242", from the refunded charge. Only the brand and last four digits, which Stripe shows on
+// its own receipts; null when the payment wasn't a card or Stripe didn't say.
+const BRANDS = { amex: "American Express", visa: "Visa", mastercard: "Mastercard", maestro: "Maestro", discover: "Discover", diners: "Diners Club", jcb: "JCB", unionpay: "UnionPay" };
+export function cardLine(charge) {
+  const c = charge?.payment_method_details?.card;
+  if (!c || !/^\d{4}$/.test(String(c.last4 || ""))) return null;
+  const brand = BRANDS[String(c.brand || "").toLowerCase()];
+  return `Your ${brand ? brand + " card" : "card"} ending ${c.last4}`;
+}
 async function mail(d, kind, key, to, make) {
   try {
     const addr = String(to || "").trim().toLowerCase();
@@ -156,7 +165,7 @@ export async function preview(d, { user }) {
   if (!me || me.status !== "active" || me.plan !== "owner") return no(403, "Owner only.", "not-owner");
   const yr = new Date(d.now); yr.setUTCFullYear(yr.getUTCFullYear() + 1);
   const o = { email: me.email, paidOn: longDate(d.now), updatesUntil: longDate(yr.getTime()) };
-  const f = { amount: "£99.00", refundedOn: longDate(d.now) };
+  const f = { amount: "£99.00", refundedOn: longDate(d.now), card: "Your Visa card ending 4242" };
   const all = [["order-founding", () => orderEmail({ ...o, founding: true })], ["order-standard", () => orderEmail({ ...o, founding: false })],
     ["refund-with-robot", () => refundEmail({ ...f, repoUrl: "https://github.com/your-name/my-robot-isa" })], ["refund-not-set-up", () => refundEmail({ ...f, repoUrl: null })]];
   const sent = [];
@@ -224,7 +233,7 @@ export async function handle(d, event) {
     if (r?.known && r.item === "kit" && r.member_id && d.memberById) {
       let m = null;
       try { m = await d.memberById(r.member_id); } catch (e) { d.log("stripe: could not read the refunded member:", String(e)); }
-      if (m) emailed = await mail(d, "refund", event.id, m.email, () => refundEmail({ amount: pounds(o.amount_refunded ?? o.amount), refundedOn: longDate(at), repoUrl: m.repo_url }));
+      if (m) emailed = await mail(d, "refund", event.id, m.email, () => refundEmail({ amount: pounds(o.amount_refunded ?? o.amount), refundedOn: longDate(at), repoUrl: m.repo_url, card: cardLine(o) }));
     }
     return ok({ refund: r, emailed });
   }

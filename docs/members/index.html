@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="The My Robot I.S.A. members area: lessons, your copy of the code, your app and your membership.">
 <meta name="theme-color" content="#34003B">
-<meta name="mri-version" content="124">
+<meta name="mri-version" content="125">
 <!-- 26 Oct 2026 (Amit): the members area is not an app any more. The only home-screen app is the member's dashboard. -->
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Robot I.S.A.">
@@ -919,7 +919,9 @@
         <div class="mb">
           <div class="mb-renew" id="mb-renew" hidden><b id="mb-renew-h"></b><p>Another year of updates is £99, a one-off payment. It never renews automatically.</p><button class="btn" type="button" data-pay="renewal">Renew updates for £99</button></div>
           <div class="mb-card mine"><div class="mb-top"><span class="mb-lab">Your plan</span><span class="mb-pill" id="mb-plan"></span></div><div class="mb-big" id="mb-upd"></div><p id="mb-upd-p"></p></div>
-          <div class="mb-card"><div class="mb-top"><span class="mb-lab">Robot Care</span><span class="mb-pill" id="mb-care-pill"></span></div><div class="mb-big" id="mb-care"></div><p id="mb-care-p"></p></div>
+          <div class="mb-card"><div class="mb-top"><span class="mb-lab">Robot Care</span><span class="mb-pill" id="mb-care-pill"></span></div><div class="mb-big" id="mb-care"></div><p id="mb-care-p"></p>
+            <!-- 1 Dec 2026 (Amit, after the live test): a member with the kit had no way to switch on paid Robot Care; the only button was in the owner's test box. -->
+            <div class="row" id="mb-care-row" hidden><button class="btn" type="button" data-pay="robot_care">Switch on Robot Care · £10 a month</button></div></div>
           <div class="mb-card"><span class="mb-lab">Payments</span><p>Your card, your receipts, and cancelling Robot Care, on Stripe's secure page.</p>
             <div class="row"><button class="btn" type="button" id="b-manage">Manage membership</button><a class="btn ghost" href="mailto:hello@myrobotisa.com?subject=My%20membership">Email about my membership</a></div>
             <p id="pay-msg" role="status" hidden></p></div>
@@ -1493,7 +1495,9 @@
       else if (m.robot_care && paid) { pill.textContent = "Ending"; pill.className = "mb-pill"; big.innerHTML = "On until <span class=\"p\">" + esc(fmtDate(m.robot_care_until)) + "</span>"; cp.textContent = "You've cancelled. Nothing more will be charged."; }
       else if (m.robot_care && cu != null && cu >= today) { pill.textContent = "On"; pill.className = "mb-pill on"; big.innerHTML = "Free until <span class=\"p\">" + esc(fmtDate(m.robot_care_until)) + "</span>"; cp.textContent = "Then £10 a month, only if you choose to carry on. We email you first."; }
       else if (m.robot_care) { pill.textContent = "On"; pill.className = "mb-pill on"; big.innerHTML = "Robot Care is <span class=\"g\">on</span>"; cp.textContent = "It watches your robot's runs and fixes what breaks."; }
-      else { pill.textContent = "Off"; pill.className = "mb-pill off"; big.textContent = "Not switched on"; cp.innerHTML = "£10 a month, only if you want it. <a href=\"../robot-care.html\">What Robot Care does</a>"; }
+      else { pill.textContent = "Off"; pill.className = "mb-pill off"; big.textContent = "Not switched on"; cp.innerHTML = "£10 a month, only if you want it. Cancel any time in one tap. <a href=\"../robot-care.html\">What Robot Care does</a>"; }
+      // The button is for members with the kit whose Robot Care is off. The server decides who may pay (stripe/core.js).
+      $("mb-care-row").hidden = !!m.robot_care || !/^(active|lapsed)$/.test(m.status || "") || !/^(founding|standard|test|owner)$/.test(m.plan || "");
     })();
     document.querySelectorAll(".pv-only").forEach(function (el) { el.hidden = !m.preview_videos; });
     document.querySelectorAll(".npv-only").forEach(function (el) { el.hidden = !!m.preview_videos; });   // Start here folds into Set up my robot

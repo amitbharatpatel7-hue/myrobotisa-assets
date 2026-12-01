@@ -252,11 +252,14 @@ await t("emails: a paid kit gets the order confirmation once; a refunded kit get
   h = mk(); h.d.rpc = async (name) => name === "stripe_event_claim" ? true : { duplicate: true, member_id: "m1" };
   await core.handle(h.d, paid("o4", "dup@x.com")); assert.equal(sent.length, 0);
   // refunds: a kit with a copy on GitHub gets the steps and the link; without one, nothing to do; other items get no email
-  const refund = (id) => ({ id, type: "charge.refunded", created: Date.UTC(2027, 0, 9, 12) / 1000, data: { object: { refunded: true, payment_intent: "pi_1", amount_refunded: 9900 } } });
+  const refund = (id) => ({ id, type: "charge.refunded", created: Date.UTC(2027, 0, 9, 12) / 1000, data: { object: { refunded: true, payment_intent: "pi_1", amount_refunded: 9900, payment_method_details: { card: { brand: "amex", last4: "4004" } } } } });
   const refunded = (item, over) => { const x = mk(over); x.d.rpc = async (name) => name === "stripe_event_claim" ? true : { known: true, item, member_id: "m1" }; return x; };
   r = await core.handle(refunded("kit").d, refund("f1"));
   assert.equal(r.body.emailed, true); assert.equal(sent[0].kind, "refund"); assert.equal(sent[0].to, "buyer@x.com");
   assert.match(sent[0].m.text, /£99\.00/); assert.match(sent[0].m.text, /9 January 2027/); assert.match(sent[0].m.text, /github\.com\/buyer\/my-robot/); assert.match(sent[0].m.text, /Delete this repository/);
+  assert.match(sent[0].m.text, /Goes back to: Your American Express card ending 4004/); assert.match(sent[0].m.html, /American Express card ending 4004/);
+  assert.equal(core.cardLine({ payment_method_details: { card: { brand: "newbrand", last4: "1234" } } }), "Your card ending 1234");
+  assert.equal(core.cardLine({ payment_method_details: { card: { brand: "visa", last4: "12" } } }), null); assert.equal(core.cardLine({}), null);
   sent.length = 0;
   await core.handle(refunded("kit", { memberById: async () => ({ email: "b@x.com", repo_url: null }) }).d, refund("f2"));
   assert.match(sent[0].m.text, /nothing to delete/); assert.doesNotMatch(sent[0].m.text, /github\.com/);
