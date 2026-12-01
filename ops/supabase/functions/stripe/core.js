@@ -7,9 +7,12 @@
 //        with embedded: true (the kit, on /buy.html) -> {client_secret, publishable_key} for Stripe's form on our page
 //   POST /stripe/portal                    -> {url}   signed in: Stripe's page for card, receipts, cancel Robot Care
 //   POST /stripe/webhook                   Stripe's events, signature checked
+//   POST /stripe/email-preview             -> {to, sent}   the owner only: the buyer's emails, sent to the owner
 //
 // Products are found by Stripe lookup key, so test and live use the same code: kit_founding (£99) while founding
 // places are left, else kit_standard (£199); updates_renewal (£99, never renews); robot_care_monthly (£10 a month).
+
+import { orderEmail, refundEmail } from "./emails.js";
 
 export const SITE = "https://myrobotisa.com";
 const MEMBERS = `${SITE}/members/`;
@@ -131,8 +134,43 @@ function timingSafe(a, b) { let x = 0; for (let i = 0; i < a.length; i++) x |= a
 const day = (unix) => unix ? new Date(unix * 1000).toLocaleDateString("en-CA", { timeZone: "Europe/London" }) : null;
 const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || null;
 
-// d: { rpc(name, args) -> json, stripe(path, form, method) -> json, log }
+// The two emails a buyer gets from us (1 Dec 2026: Amit's live £99 test showed a buyer got none). Built in
+// ops/build_member_emails.py. An email that fails must never fail the webhook: the membership or the refund has already
+// been recorded, and a 500 would only make Stripe send the event again. example.com is the payments simulation.
+const longDate = (ms) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/London" });
+const pounds = (pence) => "£" + (Number(pence || 0) / 100).toFixed(2);
+async function mail(d, kind, key, to, make) {
+  try {
+    const addr = String(to || "").trim().toLowerCase();
+    if (!d.email || !EMAIL.test(addr) || /@example\.(com|org|net)$/.test(addr)) return false;
+    return !!(await d.email(kind, key, addr, await make()));
+  } catch (e) { d.log("stripe: the " + kind + " email was NOT sent:", String(e)); return false; }
+}
+
+// ── Email preview ──────────────────────────────────────────────────────────────
+// POST /stripe/email-preview, the owner only (1 Dec 2026, Amit: "send to me so I can see for myself"): every version of
+// the buyer's emails goes to the owner's own address with sample details, so wording can be judged in a real inbox
+// without paying for anything. It can't send to anyone else.
+export async function preview(d, { user }) {
+  const me = user ? await d.member(user) : null;
+  if (!me || me.status !== "active" || me.plan !== "owner") return no(403, "Owner only.", "not-owner");
+  const yr = new Date(d.now); yr.setUTCFullYear(yr.getUTCFullYear() + 1);
+  const o = { email: me.email, paidOn: longDate(d.now), updatesUntil: longDate(yr.getTime()) };
+  const f = { amount: "£99.00", refundedOn: longDate(d.now) };
+  const all = [["order-founding", () => orderEmail({ ...o, founding: true })], ["order-standard", () => orderEmail({ ...o, founding: false })],
+    ["refund-with-robot", () => refundEmail({ ...f, repoUrl: "https://github.com/your-name/my-robot-isa" })], ["refund-not-set-up", () => refundEmail({ ...f, repoUrl: null })]];
+  const sent = [];
+  for (const [name, make] of all) {
+    try { const m = await make(); if (await d.email("preview", `${name}-${d.now}`, me.email, { ...m, subject: "[Preview] " + m.subject })) sent.push(name); }
+    catch (e) { d.log("stripe: preview " + name + " not sent:", String(e)); }
+  }
+  return ok({ to: me.email, sent });
+}
+
+// d: { rpc(name, args) -> json, stripe(path, form, method) -> json, log,
+//      email(kind, key, to, {subject, html, text}) -> sent?, memberById(id) -> {email, repo_url}|null }   (the last two optional)
 export async function handle(d, event) {
+  const at = event.created ? event.created * 1000 : Date.now();
   if (!(await d.rpc("stripe_event_claim", { p_id: event.id, p_type: event.type }))) return ok({ repeat: true });
   const o = event.data?.object || {};
   // A live payment made during the rehearsal is recorded as a test: it takes no founding number and is not a sale.
@@ -154,7 +192,12 @@ export async function handle(d, event) {
           return ok({ kit: r, refunded: true });
         } catch (e) { d.log("stripe: a second kit payment was NOT refunded, do it by hand:", o.payment_intent, String(e)); return ok({ kit: r, refunded: false }); }
       }
-      return ok({ kit: r });
+      // The order confirmation and welcome. Not for a repeat of a payment already recorded.
+      const to = o.customer_details?.email || o.customer_email;
+      const yr = new Date(at); yr.setUTCFullYear(yr.getUTCFullYear() + 1);
+      const emailed = r?.repeat ? false : await mail(d, "order", event.id, to, () => orderEmail({
+        founding: meta.plan === "founding", email: String(to).trim().toLowerCase(), paidOn: longDate(at), updatesUntil: longDate(yr.getTime()) }));
+      return ok({ kit: r, emailed });
     }
     if (meta.item === "renewal") {
       return ok({ renewal: await d.rpc("stripe_renewal_paid", { p_member: meta.member_id, p_customer: o.customer,
@@ -174,7 +217,16 @@ export async function handle(d, event) {
   }
   if (event.type === "charge.refunded") {
     if (!o.refunded) return ok({ partial: true });   // only a full refund ends anything
-    return ok({ refund: await d.rpc("stripe_refunded", { p_payment_intent: o.payment_intent }) });
+    const r = await d.rpc("stripe_refunded", { p_payment_intent: o.payment_intent });
+    // A refunded kit ends the licence, so the buyer is told, with how to delete their copy if they made one. A second
+    // kit payment sent straight back (kit_duplicate) and a renewal leave the licence alone and get Stripe's receipt only.
+    let emailed = false;
+    if (r?.known && r.item === "kit" && r.member_id && d.memberById) {
+      let m = null;
+      try { m = await d.memberById(r.member_id); } catch (e) { d.log("stripe: could not read the refunded member:", String(e)); }
+      if (m) emailed = await mail(d, "refund", event.id, m.email, () => refundEmail({ amount: pounds(o.amount_refunded ?? o.amount), refundedOn: longDate(at), repoUrl: m.repo_url }));
+    }
+    return ok({ refund: r, emailed });
   }
   return ok({ ignored: event.type });
 }
