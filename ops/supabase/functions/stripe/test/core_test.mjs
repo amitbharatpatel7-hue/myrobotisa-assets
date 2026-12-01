@@ -303,4 +303,60 @@ await t("form encoding nests like Stripe expects", async () => {
   assert.equal(decodeURIComponent(s), "mode=payment&line_items[0][price]=p&line_items[0][quantity]=1&metadata[a]=b");
 });
 
+await t("payments email: each payment, refund and cancellation is recorded once and emailed to the owner with the running total", async () => {
+  const sent = [], rec = [];
+  let totals = { gross: 9900, payments: 1, refunded: 0, refunds: 0, test_net: 1000, test_payments: 1, kits: 1, care: 0 };
+  const seen = new Set();
+  const mk = (over = {}) => ({ log: () => {}, stripe: async () => ({ id: "sub_9", customer: "cus_9", status: "active", metadata: { member_id: "m9" } }),
+    rpc: async (name, a) => { if (name === "stripe_event_claim") return true;
+      if (name === "stripe_money") { rec.push(a); if (seen.has(a.p_ref)) return { new: false }; seen.add(a.p_ref);
+        return { new: true, real: a.p_orig === "pi:pi_test" ? false : a.p_real, ...totals }; }
+      return { member_id: "m9", known: true, item: "kit" }; },
+    email: async (kind, key, to, m) => { sent.push({ kind, key, to, m }); return true; },
+    memberById: async () => ({ email: "buyer@x.com", repo_url: null }),
+    memberByCustomer: async () => ({ email: "buyer@x.com", plan: "founding", robot_care_sub_id: "sub_9" }),
+    ownerEmail: async () => "owner@x.com", ...over });
+  const kit = (id, live, meta = {}) => ({ id, type: "checkout.session.completed", livemode: live, created: Date.UTC(2027, 0, 5, 14, 10) / 1000, data: { object: {
+    id: "cs_" + id, mode: "payment", payment_status: "paid", customer: "cus_9", payment_intent: "pi_" + id, amount_total: 9900,
+    customer_details: { email: "buyer@x.com", name: "B" }, metadata: { item: "kit", plan: "founding", ...meta } } } });
+  // a real sale: recorded as real, the owner gets the gold payments email with the totals; the buyer gets their own
+  let r = await core.handle(mk(), kit("k1", true));
+  assert.equal(r.body.told, true);
+  const own = sent.filter((x) => x.kind === "money");
+  assert.equal(own.length, 1); assert.equal(own[0].to, "owner@x.com"); assert.equal(own[0].key, "pi:pi_k1");
+  assert.match(own[0].m.subject, /\[My Robot I\.S\.A\. · Payments\] Kit, founding price paid, £99\.00$/);
+  assert.match(own[0].m.text, /Real sale/); assert.match(own[0].m.text, /Taken: £99\.00 from 1 payment/); assert.match(own[0].m.text, /Test payments, not counted: £10\.00 net, from 1 payment/);
+  assert.match(own[0].m.text, /5 January 2027, 14:10 GMT/);
+  assert.equal(rec[0].p_real, true); assert.equal(rec[0].p_kind, "kit");
+  // the same event again records nothing new and sends nothing
+  sent.length = 0; r = await core.handle(mk(), kit("k1", true)); assert.equal(sent.filter((x) => x.kind === "money").length, 0);
+  // a rehearsal payment is a test, and says so in the subject
+  sent.length = 0; await core.handle(mk(), kit("test", true, { rehearsal: "1" }));
+  const t1 = sent.find((x) => x.kind === "money"); assert.match(t1.m.subject, /\(test\)$/); assert.match(t1.m.text, /Test payment/);
+  // a refund of that test payment is a test too, whatever the event says
+  sent.length = 0;
+  await core.handle(mk(), { id: "e_re", type: "charge.refunded", livemode: true, data: { object: { id: "ch_1", refunded: true, payment_intent: "pi_test", amount_refunded: 9900, customer: "cus_9" } } });
+  const re = sent.find((x) => x.kind === "money"); assert.match(re.m.subject, /Refund, £99\.00 \(test\)$/); assert.equal(rec.at(-1).p_amount, -9900); assert.equal(rec.at(-1).p_orig, "pi:pi_test");
+  // a Robot Care cancellation carries the reason and the member's words
+  sent.length = 0;
+  const sub = { id: "sub_9", customer: "cus_9", status: "active", cancel_at_period_end: true, items: { data: [{ current_period_end: Date.UTC(2027, 1, 1, 12) / 1000 }] },
+    metadata: { member_id: "m9" }, cancellation_details: { reason: "cancellation_requested", feedback: "too_expensive", comment: "Money is tight." } };
+  await core.handle(mk({ stripe: async () => sub }), { id: "e_c1", type: "customer.subscription.updated", livemode: true, data: { object: sub } });
+  const c = sent.find((x) => x.kind === "money");
+  assert.match(c.m.subject, /Robot Care cancelled: Too expensive$/); assert.match(c.m.text, /In their words: Money is tight\./); assert.match(c.m.text, /Robot Care ends: 1 February 2027/);
+  // ...and only once, when the subscription finally ends
+  sent.length = 0;
+  await core.handle(mk({ stripe: async () => ({ ...sub, status: "canceled", ended_at: Date.UTC(2027, 1, 1, 12) / 1000 }) }), { id: "e_c2", type: "customer.subscription.deleted", livemode: true, data: { object: sub } });
+  assert.equal(sent.filter((x) => x.kind === "money").length, 0);
+  // a Robot Care month (invoice.paid) for one of our subscriptions; an invoice that isn't ours is ignored
+  sent.length = 0;
+  r = await core.handle(mk(), { id: "e_in", type: "invoice.paid", livemode: true, data: { object: { id: "in_1", subscription: "sub_9", amount_paid: 1000, customer_email: "buyer@x.com", billing_reason: "subscription_cycle" } } });
+  assert.equal(r.body.told, true); assert.match(sent[0].m.subject, /Robot Care, a month paid, £10\.00$/); assert.equal(rec.at(-1).p_kind, "robot_care");
+  r = await core.handle(mk({ stripe: async () => ({ id: "sub_x", metadata: {} }) }), { id: "e_in2", type: "invoice.paid", livemode: true, data: { object: { id: "in_2", subscription: "sub_x", amount_paid: 500 } } });
+  assert.equal(r.body.ignored, "not ours");
+  // without ownerEmail wired, nothing is recorded or sent (and a broken send never fails the webhook)
+  rec.length = 0; await core.handle(mk({ ownerEmail: undefined }), kit("k2", true)); assert.equal(rec.length, 0);
+  r = await core.handle(mk({ email: async () => { throw new Error("resend down"); } }), kit("k3", true)); assert.equal(r.status, 200); assert.equal(r.body.told, false);
+});
+
 console.log(`\n${passed} passed`);

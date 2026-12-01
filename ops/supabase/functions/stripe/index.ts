@@ -65,8 +65,13 @@ async function memberById(id: string) {
 }
 // For a refunded Robot Care month: the member behind a Stripe customer, and whether they have had a subscription.
 async function memberByCustomer(customer: string) {
-  const rows = await (await db(`members?select=email,robot_care_sub_id&stripe_customer_id=eq.${encodeURIComponent(customer)}&limit=1`)).json();
+  const rows = await (await db(`members?select=email,plan,robot_care_sub_id&stripe_customer_id=eq.${encodeURIComponent(customer)}&limit=1`)).json();
   return Array.isArray(rows) ? rows[0] || null : null;
+}
+// Where the owner's payments email goes: the owner's own sign-in address, so it follows him if it changes.
+async function ownerEmail() {
+  const rows = await (await db("members?select=email&plan=eq.owner&status=eq.active&order=joined_at.asc&limit=1")).json();
+  return Array.isArray(rows) && rows[0]?.email ? rows[0].email as string : null;
 }
 // The buyer's order confirmation and refund emails (core.js decides when; the words are emails.js). Resend drops a
 // second send with the same key, so a webhook Stripe retries can't email twice.
@@ -97,7 +102,7 @@ Deno.serve(async (req: Request) => {
     if (!WHSEC || !(await core.verify(hmacHex, WHSEC, req.headers.get("stripe-signature"), body, Date.now())))
       return new Response("bad signature", { status: 400 });
     try {
-      const r = await core.handle({ rpc, stripe, log: console.error, email, memberById, memberByCustomer }, JSON.parse(body));
+      const r = await core.handle({ rpc, stripe, log: console.error, email, memberById, memberByCustomer, ownerEmail }, JSON.parse(body));
       return new Response(JSON.stringify(r.body), { status: 200, headers: { "Content-Type": "application/json" } });
     } catch (e) {
       console.error("stripe webhook:", e);   // a 500 makes Stripe retry, which is what we want
