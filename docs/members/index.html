@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="The My Robot I.S.A. members area: lessons, your copy of the code, your app and your membership.">
 <meta name="theme-color" content="#34003B">
-<meta name="mri-version" content="125">
+<meta name="mri-version" content="126">
 <!-- 26 Oct 2026 (Amit): the members area is not an app any more. The only home-screen app is the member's dashboard. -->
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Robot I.S.A.">
@@ -694,6 +694,17 @@
         <p class="lede">Add a passkey and you sign in with <b id="pkn-how">Face ID or Touch ID</b>: no email, no code to copy. It takes about ten seconds.</p>
         <div class="row"><button class="btn" type="button" id="b-pkn">Add a passkey</button><button class="btn ghost" type="button" id="b-pkn-later">Not now</button></div>
         <p class="small" id="pkn-msg" style="margin:10px 0 0" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <!-- 1 Dec 2026 (Amit: "nothing is promoting Robot Care"): on Home for a member whose robot is set up and whose
+         Robot Care is off. Not shown before setup, so a new member's Home stays about getting started. Not now: back in 30 days. -->
+    <section class="card pknudge" aria-labelledby="h-cn" id="care-nudge" data-page="home" hidden>
+      <div class="pkn-ico" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.2-.6-.6-2.2z"/></svg></div>
+      <div class="pkn-body">
+        <h2 id="h-cn">Let Robot Care <span class="p">watch your robot</span></h2>
+        <p class="lede">When a run fails, Robot Care reads the log, writes the smallest fix and puts it here for one tap to accept. <b>£10 a month</b>, cancel any time in one tap.</p>
+        <div class="row"><a class="btn" href="#help" data-go="help">Switch on Robot Care</a><a class="btn ghost" href="../robot-care.html">What it does</a><button class="btn ghost" type="button" id="b-cn-later">Not now</button></div>
       </div>
     </section>
 
@@ -1497,7 +1508,10 @@
       else if (m.robot_care) { pill.textContent = "On"; pill.className = "mb-pill on"; big.innerHTML = "Robot Care is <span class=\"g\">on</span>"; cp.textContent = "It watches your robot's runs and fixes what breaks."; }
       else { pill.textContent = "Off"; pill.className = "mb-pill off"; big.textContent = "Not switched on"; cp.innerHTML = "£10 a month, only if you want it. Cancel any time in one tap. <a href=\"../robot-care.html\">What Robot Care does</a>"; }
       // The button is for members with the kit whose Robot Care is off. The server decides who may pay (stripe/core.js).
-      $("mb-care-row").hidden = !!m.robot_care || !/^(active|lapsed)$/.test(m.status || "") || !/^(founding|standard|test|owner)$/.test(m.plan || "");
+      var careOff = !m.robot_care && /^(active|lapsed)$/.test(m.status || "") && /^(founding|standard|test|owner)$/.test(m.plan || "");
+      $("mb-care-row").hidden = !careOff;
+      var cnSnooze = 0; try { cnSnooze = +localStorage.getItem("mri-care-nudge") || 0; } catch (e) {}
+      $("care-nudge").hidden = !(careOff && m.repo_url && cnSnooze < Date.now());
     })();
     document.querySelectorAll(".pv-only").forEach(function (el) { el.hidden = !m.preview_videos; });
     document.querySelectorAll(".npv-only").forEach(function (el) { el.hidden = !!m.preview_videos; });   // Start here folds into Set up my robot
@@ -2180,6 +2194,10 @@
   }
   $("b-pk-add").addEventListener("click", function () { addPasskey(this, $("pk-msg")); });
   $("b-pkn").addEventListener("click", function () { addPasskey(this, $("pkn-msg")); });
+  $("b-cn-later").addEventListener("click", function () {
+    try { localStorage.setItem("mri-care-nudge", String(Date.now() + 30 * 864e5)); } catch (e) {}
+    $("care-nudge").hidden = true;
+  });
   $("b-pkn-later").addEventListener("click", function () {
     try { localStorage.setItem("mri-pk-later", String(Date.now())); } catch (e) {}
     $("pk-nudge").hidden = true;
