@@ -46,6 +46,23 @@ def _pre(html, text):
         "\n<table role=\"presentation\" class=\"mri-page\"", 1)
 
 
+# The founder's robot (Amit's pick on 1 Dec 2026, "M2"): hustle cap, white headphones, holding a heart card. Used
+# beside his line in the welcome. docs/email/robot-founder.png.
+FOUNDER_ROBOT = SITE + "/email/robot-founder.png"
+
+
+def _founder_avatar(html):
+    """The template draws a quote's picture as a 40px bordered tile, made for the square logo. The founder robot is a
+    whole figure holding a card, unreadable at that size, so here it is shown at 72px with no border. Done in this
+    builder, not in the shared template, so no other email changes."""
+    old = (f'<td valign="top" width="52" style="width:52px;"><img src="{FOUNDER_ROBOT}" width="40" height="40" alt="" '
+           f'style="display:block;width:40px;height:40px;border-radius:11px;border:2px solid {L.GREEN};"></td>')
+    new = (f'<td valign="middle" width="86" style="width:86px;"><img src="{FOUNDER_ROBOT}" width="72" height="72" alt="" '
+           f'style="display:block;width:72px;height:72px;"></td>')
+    assert old in html, "the template's quote markup changed: update _founder_avatar"
+    return html.replace(old, new)
+
+
 def order(founding):
     price = "£99.00" if founding else "£199.00"
     kit = "My Robot I.S.A. kit (founding member)" if founding else "My Robot I.S.A. kit"
@@ -73,13 +90,14 @@ def order(founding):
                    "The QuickStart promise still applies after that. If you can't get to your first paper trade "
                    "within 60 minutes with our help, tell us within 14 days of buying and we refund you in full."],
          "link": ("Terms of sale and refunds", TERMS)},
-        {"quote": {"text": QUOTE, "by": "Amit, founder", "img": L.MRI_LOGO}},
+        {"quote": {"text": QUOTE, "by": "Amit, founder", "img": FOUNDER_ROBOT}},
     ]
     sub = (["You're a ", ("founding member", "gain"), ". Let's set up your robot."] if founding
            else "Your kit is ready. Let's set up your robot.")
     html = L.render("You're", "Welcome to My Robot I.S.A.", sub, blocks, footnote=FOOT, brand=L.MRI_BRAND,
                     internal=False, label="Order confirmation", mood=L.MOODS["milestone"],
                     hero={"accent": "in", "button": ("Open the members area", MEMBERS, True)})
+    html = _founder_avatar(html)
     text = ("WELCOME TO MY ROBOT I.S.A.\nYou're in\n"
             + ("You're a founding member. " if founding else "Your kit is ready. ") + "Let's set up your robot.\n"
             f"Open the members area: {MEMBERS}\n\n"
