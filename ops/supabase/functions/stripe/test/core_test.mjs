@@ -266,6 +266,19 @@ await t("emails: a paid kit gets the order confirmation once; a refunded kit get
   sent.length = 0;
   for (const item of ["kit_duplicate", "renewal"]) await core.handle(refunded(item).d, refund("f_" + item));
   assert.equal(sent.length, 0);
+  // a refunded Robot Care month is not in purchases: the charge's customer finds the member, who is told nothing has ended
+  const care = (over) => { const x = mk({ memberByCustomer: async (c) => c === "cus_1" ? { email: "Care@X.com", robot_care_sub_id: "sub_1" } : null, ...over }); x.d.rpc = async (name) => name === "stripe_event_claim" ? true : { known: false }; return x; };
+  const careRefund = (id, customer) => { const e = refund(id); e.data.object.amount_refunded = 1000; e.data.object.customer = customer; return e; };
+  r = await core.handle(care().d, careRefund("c1", "cus_1"));
+  assert.equal(r.body.emailed, true); assert.equal(sent[0].kind, "care-refund"); assert.equal(sent[0].to, "care@x.com");
+  assert.match(sent[0].m.subject, /Robot Care refund/); assert.match(sent[0].m.text, /£10\.00/); assert.match(sent[0].m.text, /carry on exactly as before/);
+  assert.match(sent[0].m.text, /American Express card ending 4004/); assert.doesNotMatch(sent[0].m.text, /delete|licence/i);
+  sent.length = 0;
+  // an unknown customer, a member who never had Robot Care, and a charge with no customer get nothing
+  await core.handle(care().d, careRefund("c2", "cus_other"));
+  await core.handle(care({ memberByCustomer: async () => ({ email: "k@x.com", robot_care_sub_id: null }) }).d, careRefund("c3", "cus_1"));
+  await core.handle(care().d, careRefund("c4", undefined));
+  assert.equal(sent.length, 0);
   // a mail provider that is down is logged, and the webhook still answers 200 with the work recorded
   const logs = [];
   r = await core.handle(mk({ email: async () => { throw new Error("resend 500"); }, log: (...a) => logs.push(a.join(" ")) }).d, paid("o5", "z@x.com"));
@@ -281,7 +294,7 @@ await t("email preview: the owner gets every version at their own address; nobod
     assert.equal((await core.preview(d(m), { user: m && { id: "u" } })).status, 403);
   assert.equal(sent.length, 0);
   const r = await core.preview(d(member({ plan: "owner", email: "owner@x.com" })), { user: { id: "u" } });
-  assert.deepEqual(r.body.sent, ["order-founding", "order-standard", "refund-with-robot", "refund-not-set-up"]);
+  assert.deepEqual(r.body.sent, ["order-founding", "order-standard", "refund-with-robot", "refund-not-set-up", "refund-robot-care"]);
   assert.ok(sent.every((x) => x.to === "owner@x.com" && x.subject.startsWith("[Preview] ") && !/@@/.test(x.body)));
 });
 
