@@ -46,6 +46,23 @@ def _pre(html, text):
         "\n<table role=\"presentation\" class=\"mri-page\"", 1)
 
 
+# The founder's robot (Amit's pick on 1 Dec 2026, "M2"): hustle cap, white headphones, holding a heart card. Used
+# beside his line in the welcome. docs/email/robot-founder.png.
+FOUNDER_ROBOT = SITE + "/email/robot-founder.png"
+
+
+def _founder_avatar(html):
+    """The template draws a quote's picture as a 40px bordered tile, made for the square logo. The founder robot is a
+    whole figure holding a card, unreadable at that size, so here it is shown at 72px with no border. Done in this
+    builder, not in the shared template, so no other email changes."""
+    old = (f'<td valign="top" width="52" style="width:52px;"><img src="{FOUNDER_ROBOT}" width="40" height="40" alt="" '
+           f'style="display:block;width:40px;height:40px;border-radius:11px;border:2px solid {L.GREEN};"></td>')
+    new = (f'<td valign="middle" width="86" style="width:86px;"><img src="{FOUNDER_ROBOT}" width="72" height="72" alt="" '
+           f'style="display:block;width:72px;height:72px;"></td>')
+    assert old in html, "the template's quote markup changed: update _founder_avatar"
+    return html.replace(old, new)
+
+
 def order(founding):
     price = "£99.00" if founding else "£199.00"
     kit = "My Robot I.S.A. kit (founding member)" if founding else "My Robot I.S.A. kit"
@@ -73,13 +90,14 @@ def order(founding):
                    "The QuickStart promise still applies after that. If you can't get to your first paper trade "
                    "within 60 minutes with our help, tell us within 14 days of buying and we refund you in full."],
          "link": ("Terms of sale and refunds", TERMS)},
-        {"quote": {"text": QUOTE, "by": "Amit, founder", "img": L.MRI_LOGO}},
+        {"quote": {"text": QUOTE, "by": "Amit, founder", "img": FOUNDER_ROBOT}},
     ]
     sub = (["You're a ", ("founding member", "gain"), ". Let's set up your robot."] if founding
            else "Your kit is ready. Let's set up your robot.")
     html = L.render("You're", "Welcome to My Robot I.S.A.", sub, blocks, footnote=FOOT, brand=L.MRI_BRAND,
                     internal=False, label="Order confirmation", mood=L.MOODS["milestone"],
                     hero={"accent": "in", "button": ("Open the members area", MEMBERS, True)})
+    html = _founder_avatar(html)
     text = ("WELCOME TO MY ROBOT I.S.A.\nYou're in\n"
             + ("You're a founding member. " if founding else "Your kit is ready. ") + "Let's set up your robot.\n"
             f"Open the members area: {MEMBERS}\n\n"
@@ -156,13 +174,14 @@ def care_ending():
     blocks = [
         {"heading": "Does it need me?", "status": ("Only if you want it", "amber"), "accent": True,
          "prose": ["Your free year of Robot Care ends on @@CARE_UNTIL@@. If you do nothing, it simply switches off that "
-                   "day and you are never charged. To keep it, switch it on in the members area."]},
+                   "day and you are never charged. To keep it, use the button above: it opens your membership page, "
+                   "where one tap on Switch on Robot Care takes you to pay."]},
         {"heading": "If you keep it", "status": ("£10 a month", "green"),
          "ticks": ["Robot Care keeps watching every run of your robot",
                    "When one fails, the fix is written and tested for you",
                    "A person steps in when it can't be sorted",
                    "Cancel any time in one tap, from the members area"],
-         "link": ("Switch on Robot Care", MEMBERS + "#help")},
+         "link": ("Switch on Robot Care in the members area", MEMBERS + "#help")},
         {"heading": "If you don't",
          "prose": ["Your robot carries on running exactly as it does today. You keep your code, your lessons and your "
                    "updates. The only change is that nobody is watching for failed runs, so fixes are yours to make. "
@@ -170,7 +189,7 @@ def care_ending():
     ]
     html = L.render("Your free year", "Robot Care", ["Free until ", ("@@CARE_UNTIL@@", "gain"), ". After that it's your choice."],
                     blocks, footnote=FOOT, brand=L.MRI_BRAND, internal=False, label="Robot Care", mood=L.MOODS["reminder"],
-                    hero={"accent": "ends soon", "button": ("Open the members area", MEMBERS + "#help", True)})
+                    hero={"accent": "ends soon", "button": ("Switch on Robot Care", MEMBERS + "#help", True)})
     return {"subject": "Your free year of Robot Care ends on @@CARE_UNTIL@@", "html": _pre(html, "Nothing is charged unless you choose to keep it."), "text": ""}
 
 
