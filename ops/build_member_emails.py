@@ -156,13 +156,14 @@ def care_ending():
     blocks = [
         {"heading": "Does it need me?", "status": ("Only if you want it", "amber"), "accent": True,
          "prose": ["Your free year of Robot Care ends on @@CARE_UNTIL@@. If you do nothing, it simply switches off that "
-                   "day and you are never charged. To keep it, switch it on in the members area."]},
+                   "day and you are never charged. To keep it, use the button above: it opens your membership page, "
+                   "where one tap on Switch on Robot Care takes you to pay."]},
         {"heading": "If you keep it", "status": ("£10 a month", "green"),
          "ticks": ["Robot Care keeps watching every run of your robot",
                    "When one fails, the fix is written and tested for you",
                    "A person steps in when it can't be sorted",
                    "Cancel any time in one tap, from the members area"],
-         "link": ("Switch on Robot Care", MEMBERS + "#help")},
+         "link": ("Switch on Robot Care in the members area", MEMBERS + "#help")},
         {"heading": "If you don't",
          "prose": ["Your robot carries on running exactly as it does today. You keep your code, your lessons and your "
                    "updates. The only change is that nobody is watching for failed runs, so fixes are yours to make. "
@@ -170,7 +171,7 @@ def care_ending():
     ]
     html = L.render("Your free year", "Robot Care", ["Free until ", ("@@CARE_UNTIL@@", "gain"), ". After that it's your choice."],
                     blocks, footnote=FOOT, brand=L.MRI_BRAND, internal=False, label="Robot Care", mood=L.MOODS["reminder"],
-                    hero={"accent": "ends soon", "button": ("Open the members area", MEMBERS + "#help", True)})
+                    hero={"accent": "ends soon", "button": ("Switch on Robot Care", MEMBERS + "#help", True)})
     return {"subject": "Your free year of Robot Care ends on @@CARE_UNTIL@@", "html": _pre(html, "Nothing is charged unless you choose to keep it."), "text": ""}
 
 
