@@ -12,7 +12,7 @@
 // Products are found by Stripe lookup key, so test and live use the same code: kit_founding (£99) while founding
 // places are left, else kit_standard (£199); updates_renewal (£99, never renews); robot_care_monthly (£10 a month).
 
-import { orderEmail, refundEmail } from "./emails.js";
+import { careRefundEmail, orderEmail, refundEmail } from "./emails.js";
 
 export const SITE = "https://myrobotisa.com";
 const MEMBERS = `${SITE}/members/`;
@@ -167,7 +167,8 @@ export async function preview(d, { user }) {
   const o = { email: me.email, paidOn: longDate(d.now), updatesUntil: longDate(yr.getTime()) };
   const f = { amount: "£99.00", refundedOn: longDate(d.now), card: "Your Visa card ending 4242" };
   const all = [["order-founding", () => orderEmail({ ...o, founding: true })], ["order-standard", () => orderEmail({ ...o, founding: false })],
-    ["refund-with-robot", () => refundEmail({ ...f, repoUrl: "https://github.com/your-name/my-robot-isa" })], ["refund-not-set-up", () => refundEmail({ ...f, repoUrl: null })]];
+    ["refund-with-robot", () => refundEmail({ ...f, repoUrl: "https://github.com/your-name/my-robot-isa" })], ["refund-not-set-up", () => refundEmail({ ...f, repoUrl: null })],
+    ["refund-robot-care", () => careRefundEmail({ ...f, amount: "£10.00" })]];
   const sent = [];
   for (const [name, make] of all) {
     try { const m = await make(); if (await d.email("preview", `${name}-${d.now}`, me.email, { ...m, subject: "[Preview] " + m.subject })) sent.push(name); }
@@ -234,6 +235,14 @@ export async function handle(d, event) {
       let m = null;
       try { m = await d.memberById(r.member_id); } catch (e) { d.log("stripe: could not read the refunded member:", String(e)); }
       if (m) emailed = await mail(d, "refund", event.id, m.email, () => refundEmail({ amount: pounds(o.amount_refunded ?? o.amount), refundedOn: longDate(at), repoUrl: m.repo_url, card: cardLine(o) }));
+    }
+    // A Robot Care month is not in admin.purchases (the subscription is the record), so its refund comes back unknown.
+    // The charge's Stripe customer finds the member; only someone who has had a Robot Care subscription is written to,
+    // and nothing about their membership changes (Amit, 1 Dec 2026: a Robot Care refund sent nothing from us).
+    if (!r?.known && o.customer && d.memberByCustomer) {
+      let m = null;
+      try { m = await d.memberByCustomer(o.customer); } catch (e) { d.log("stripe: could not read the member for a refund:", String(e)); }
+      if (m?.robot_care_sub_id) emailed = await mail(d, "care-refund", event.id, m.email, () => careRefundEmail({ amount: pounds(o.amount_refunded ?? o.amount), refundedOn: longDate(at), card: cardLine(o) }));
     }
     return ok({ refund: r, emailed });
   }
