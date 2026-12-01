@@ -3,7 +3,8 @@
 // Sign-ins on the other routes are checked here against Supabase Auth (/auth/v1/user), not just decoded.
 // Secrets: STRIPE_SECRET_KEY (a restricted key: Checkout Sessions, Customer portal, Prices and Subscriptions read,
 //          and Refunds write, used only to send back a second kit payment),
-//          STRIPE_WEBHOOK_SECRET (whsec_… for this endpoint), STRIPE_PUBLISHABLE_KEY (pk_…). The service role key is built in.
+//          STRIPE_WEBHOOK_SECRET (whsec_… for this endpoint), STRIPE_PUBLISHABLE_KEY (pk_…), RESEND_API_KEY (already set
+//          for the other functions; sends the order confirmation and the refund email). The service role key is built in.
 import * as core from "./core.js";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -58,6 +59,22 @@ async function memberByEmail(email: string) {
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 const founding = async () => rpc("founding_status", {});
+async function memberById(id: string) {
+  const rows = await (await db(`members?select=email,repo_url&id=eq.${encodeURIComponent(id)}&limit=1`)).json();
+  return Array.isArray(rows) ? rows[0] || null : null;
+}
+// The buyer's order confirmation and refund emails (core.js decides when; the words are emails.js). Resend drops a
+// second send with the same key, so a webhook Stripe retries can't email twice.
+const RESEND = Deno.env.get("RESEND_API_KEY") || "";
+async function email(kind: string, key: string, to: string, m: { subject: string; html: string; text: string }) {
+  if (!RESEND) { console.error(`stripe: RESEND_API_KEY not set, the ${kind} email was not sent`); return false; }
+  const r = await fetch("https://api.resend.com/emails", { method: "POST",
+    headers: { Authorization: `Bearer ${RESEND}`, "Content-Type": "application/json", "Idempotency-Key": `stripe-${kind}-${key}` },
+    body: JSON.stringify({ from: "My Robot I.S.A. <hello@myrobotisa.com>", to: [to], reply_to: "hello@myrobotisa.com",
+      subject: m.subject, html: m.html, text: m.text, tags: [{ name: "kind", value: `stripe_${kind}` }] }) });
+  if (!r.ok) throw new Error(`resend ${r.status} ${(await r.text()).slice(0, 200)}`);
+  return true;
+}
 async function hmacHex(secret: string, msg: string) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)));
@@ -75,7 +92,7 @@ Deno.serve(async (req: Request) => {
     if (!WHSEC || !(await core.verify(hmacHex, WHSEC, req.headers.get("stripe-signature"), body, Date.now())))
       return new Response("bad signature", { status: 400 });
     try {
-      const r = await core.handle({ rpc, stripe, log: console.error }, JSON.parse(body));
+      const r = await core.handle({ rpc, stripe, log: console.error, email, memberById }, JSON.parse(body));
       return new Response(JSON.stringify(r.body), { status: 200, headers: { "Content-Type": "application/json" } });
     } catch (e) {
       console.error("stripe webhook:", e);   // a 500 makes Stripe retry, which is what we want
@@ -93,6 +110,7 @@ Deno.serve(async (req: Request) => {
   try {
     if (route === "checkout") return reply(origin, await core.checkout(d, { item: input.item, waiver: input.waiver, user: u, embedded: input.embedded === true, email: input.email }));
     if (route === "portal") return reply(origin, await core.portal(d, { user: u }));
+    if (route === "email-preview") return reply(origin, await core.preview({ ...d, email, log: console.error }, { user: u }));
   } catch (e) {
     console.error("stripe:", e);
     return reply(origin, { status: 502, body: { ok: false, error: "Payments are having a moment. Try again in a minute." } });

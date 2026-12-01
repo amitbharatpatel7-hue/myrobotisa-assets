@@ -230,6 +230,61 @@ await t("webhook: unpaid sessions wait; renewal, subscription and full refunds g
   assert.equal(care.p_end, "2026-12-20"); assert.equal(care.p_status, "active");
 });
 
+await t("emails: a paid kit gets the order confirmation once; a refunded kit gets the refund email that fits; a failed send never fails the webhook", async () => {
+  const sent = [];
+  const mk = (over = {}) => { const h = hooks(); h.d.email = async (kind, key, to, m) => { sent.push({ kind, key, to, m }); return true; };
+    h.d.memberById = async () => ({ email: "Buyer@X.com", repo_url: "https://github.com/buyer/my-robot" }); Object.assign(h.d, over); return h; };
+  const paid = (id, email, plan = "founding") => ({ id, type: "checkout.session.completed", livemode: true, created: Date.UTC(2027, 0, 5, 12) / 1000, data: { object: {
+    id: "cs_" + id, mode: "payment", payment_status: "paid", customer: "cus_1", payment_intent: "pi_" + id, amount_total: 9900,
+    customer_details: { email, name: "Sam Jones" }, metadata: { item: "kit", plan } } } });
+  let h = mk();
+  let r = await core.handle(h.d, paid("o1", "Buyer@X.com")); await core.handle(h.d, paid("o1", "Buyer@X.com"));
+  assert.equal(r.body.emailed, true); assert.equal(sent.length, 1);
+  assert.equal(sent[0].kind, "order"); assert.equal(sent[0].key, "o1"); assert.equal(sent[0].to, "buyer@x.com");
+  assert.match(sent[0].m.subject, /founding member/); assert.match(sent[0].m.text, /5 January 2027/); assert.match(sent[0].m.text, /until 5 January 2028/);
+  assert.match(sent[0].m.text, /14-day right to cancel/); assert.doesNotMatch(sent[0].m.html + sent[0].m.text, /@@/);
+  sent.length = 0;
+  await core.handle(mk().d, paid("o2", "s@x.com", "standard"));
+  assert.doesNotMatch(sent[0].m.subject, /founding/); assert.match(sent[0].m.text, /£199\.00/);
+  // the payments simulation (example.com) is never emailed; nor is a second payment that is being sent straight back
+  sent.length = 0;
+  r = await core.handle(mk().d, paid("o3", "paysim+1@example.com")); assert.equal(r.body.emailed, false);
+  h = mk(); h.d.rpc = async (name) => name === "stripe_event_claim" ? true : { duplicate: true, member_id: "m1" };
+  await core.handle(h.d, paid("o4", "dup@x.com")); assert.equal(sent.length, 0);
+  // refunds: a kit with a copy on GitHub gets the steps and the link; without one, nothing to do; other items get no email
+  const refund = (id) => ({ id, type: "charge.refunded", created: Date.UTC(2027, 0, 9, 12) / 1000, data: { object: { refunded: true, payment_intent: "pi_1", amount_refunded: 9900, payment_method_details: { card: { brand: "amex", last4: "4004" } } } } });
+  const refunded = (item, over) => { const x = mk(over); x.d.rpc = async (name) => name === "stripe_event_claim" ? true : { known: true, item, member_id: "m1" }; return x; };
+  r = await core.handle(refunded("kit").d, refund("f1"));
+  assert.equal(r.body.emailed, true); assert.equal(sent[0].kind, "refund"); assert.equal(sent[0].to, "buyer@x.com");
+  assert.match(sent[0].m.text, /£99\.00/); assert.match(sent[0].m.text, /9 January 2027/); assert.match(sent[0].m.text, /github\.com\/buyer\/my-robot/); assert.match(sent[0].m.text, /Delete this repository/);
+  assert.match(sent[0].m.text, /Goes back to: Your American Express card ending 4004/); assert.match(sent[0].m.html, /American Express card ending 4004/);
+  assert.equal(core.cardLine({ payment_method_details: { card: { brand: "newbrand", last4: "1234" } } }), "Your card ending 1234");
+  assert.equal(core.cardLine({ payment_method_details: { card: { brand: "visa", last4: "12" } } }), null); assert.equal(core.cardLine({}), null);
+  sent.length = 0;
+  await core.handle(refunded("kit", { memberById: async () => ({ email: "b@x.com", repo_url: null }) }).d, refund("f2"));
+  assert.match(sent[0].m.text, /nothing to delete/); assert.doesNotMatch(sent[0].m.text, /github\.com/);
+  sent.length = 0;
+  for (const item of ["kit_duplicate", "renewal"]) await core.handle(refunded(item).d, refund("f_" + item));
+  assert.equal(sent.length, 0);
+  // a mail provider that is down is logged, and the webhook still answers 200 with the work recorded
+  const logs = [];
+  r = await core.handle(mk({ email: async () => { throw new Error("resend 500"); }, log: (...a) => logs.push(a.join(" ")) }).d, paid("o5", "z@x.com"));
+  assert.equal(r.status, 200); assert.equal(r.body.emailed, false); assert.match(logs[0], /order email was NOT sent/);
+  // and a function wired without email (the older shape) still works
+  const bare = hooks(); r = await core.handle(bare.d, paid("o6", "z@x.com")); assert.equal(r.status, 200); assert.equal(r.body.emailed, false);
+});
+
+await t("email preview: the owner gets every version at their own address; nobody else can ask", async () => {
+  const sent = [];
+  const d = (m) => ({ now: NOW, member: async () => m, log: () => {}, email: async (kind, key, to, msg) => { sent.push({ to, subject: msg.subject, body: msg.html + msg.text }); return true; } });
+  for (const m of [null, member(), member({ plan: "test" }), member({ plan: "owner", status: "refunded" })])
+    assert.equal((await core.preview(d(m), { user: m && { id: "u" } })).status, 403);
+  assert.equal(sent.length, 0);
+  const r = await core.preview(d(member({ plan: "owner", email: "owner@x.com" })), { user: { id: "u" } });
+  assert.deepEqual(r.body.sent, ["order-founding", "order-standard", "refund-with-robot", "refund-not-set-up"]);
+  assert.ok(sent.every((x) => x.to === "owner@x.com" && x.subject.startsWith("[Preview] ") && !/@@/.test(x.body)));
+});
+
 await t("form encoding nests like Stripe expects", async () => {
   const s = core.form({ mode: "payment", line_items: [{ price: "p", quantity: 1 }], metadata: { a: "b" }, skip: undefined }).toString();
   assert.equal(decodeURIComponent(s), "mode=payment&line_items[0][price]=p&line_items[0][quantity]=1&metadata[a]=b");
