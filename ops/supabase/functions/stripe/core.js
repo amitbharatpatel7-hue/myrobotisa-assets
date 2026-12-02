@@ -13,6 +13,7 @@
 // places are left, else kit_standard (£199); updates_renewal (£99, never renews); robot_care_monthly (£10 a month).
 
 import { careRefundEmail, orderEmail, refundEmail } from "./emails.js";
+import { moneyEmail } from "./money_emails.js";
 
 export const SITE = "https://myrobotisa.com";
 const MEMBERS = `${SITE}/members/`;
@@ -156,6 +157,41 @@ async function mail(d, kind, key, to, make) {
   } catch (e) { d.log("stripe: the " + kind + " email was NOT sent:", String(e)); return false; }
 }
 
+// ── The owner's payments email ─────────────────────────────────────────────────────────────────────────────────
+// 1 Dec 2026, Amit: one email to him the moment money moves (a payment, a full refund, a Robot Care cancellation with
+// the reason given in Stripe's portal), each with the running total, test payments on their own line. Every event is
+// recorded in admin.money first (stripe_money); a repeat of an event records nothing and sends nothing. Optional: it
+// runs only when d.ownerEmail is wired (index.ts), and like the buyer's emails it can never fail the webhook.
+const REASONS = { too_expensive: "Too expensive", missing_features: "Missing features", switched_service: "Switched to something else",
+  unused: "Not using it enough", customer_service: "Customer service", too_complex: "Too complicated", low_quality: "Quality",
+  other: "Other" };
+const londonTime = (ms) => new Date(ms).toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit",
+  minute: "2-digit", timeZone: "Europe/London", timeZoneName: "short" }).replace(" at ", ", ");
+const gbp = (pence) => "£" + (Number(pence || 0) / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+const WHAT = { kit: "Kit", renewal: "A year of updates", robot_care: "Robot Care, a month" };
+
+async function money(d, row, words) {
+  if (!d.ownerEmail) return false;
+  try {
+    const t = await d.rpc("stripe_money", { p_ref: row.ref, p_kind: row.kind, p_amount: row.amount, p_real: !!row.real,
+      p_email: row.email || null, p_detail: row.detail || null, p_orig: row.orig || null });
+    if (!t?.new) return false;
+    const to = await d.ownerEmail();
+    if (!to || !d.email) return false;
+    const test = !t.real;
+    const v = { ...words(test),
+      GROSS: `${gbp(t.gross)} from ${n(t.payments, "payment", "payments")}`, REFUNDED: `${gbp(t.refunded)} (${t.refunds})`,
+      NET: gbp(t.gross - t.refunded), KITS: String(t.kits), CARE: String(t.care),
+      TEST: `${gbp(t.test_net)} net, from ${n(t.test_payments, "payment", "payments")}` };
+    v.DETAIL += test ? " (test)" : "";
+    return !!(await d.email("money", row.ref, to, await moneyEmail(row.mail, v)));
+  } catch (e) { d.log("stripe: the payments email was NOT sent:", String(e)); return false; }
+}
+const paid = (what, amount, who, at) => (test) => ({ DETAIL: `${what} paid, ${gbp(amount)}`, HEADLINE: `${gbp(amount)} in`,
+  SUB: `${what}, from ${who || "an unknown buyer"}.`, PILL: test ? "Test payment" : "Real sale", WHAT: what,
+  AMOUNT: gbp(amount), WHO: who || "Not given", WHEN: londonTime(at) });
+
 // ── Email preview ──────────────────────────────────────────────────────────────
 // POST /stripe/email-preview, the owner only (1 Dec 2026, Amit: "send to me so I can see for myself"): every version of
 // the buyer's emails goes to the owner's own address with sample details, so wording can be judged in a real inbox
@@ -178,7 +214,8 @@ export async function preview(d, { user }) {
 }
 
 // d: { rpc(name, args) -> json, stripe(path, form, method) -> json, log,
-//      email(kind, key, to, {subject, html, text}) -> sent?, memberById(id) -> {email, repo_url}|null }   (the last two optional)
+//      email(kind, key, to, {subject, html, text}) -> sent?, memberById(id) -> {email, repo_url}|null,
+//      memberByCustomer(cus) -> {email, plan, robot_care_sub_id}|null, ownerEmail() -> address|null }   (the last four optional)
 export async function handle(d, event) {
   const at = event.created ? event.created * 1000 : Date.now();
   if (!(await d.rpc("stripe_event_claim", { p_id: event.id, p_type: event.type }))) return ok({ repeat: true });
@@ -197,6 +234,9 @@ export async function handle(d, event) {
       // The safety net: this email already held a licence when the money arrived (a second tab, or a session opened
       // before they joined). The licence is untouched; the second payment goes straight back.
       if (r?.duplicate && o.payment_intent) {
+        const who = o.customer_details?.email || o.customer_email;
+        await money(d, { mail: "payment", ref: `pi:${o.payment_intent}`, kind: "kit", amount: o.amount_total, real: live, email: who,
+          detail: "second payment, sent straight back" }, paid("Kit, a second payment (being refunded automatically)", o.amount_total, who, at));
         try {
           await d.stripe("refunds", { payment_intent: o.payment_intent, reason: "duplicate", metadata: { why: "second kit payment", member_id: r.member_id || "" } });
           return ok({ kit: r, refunded: true });
@@ -207,11 +247,18 @@ export async function handle(d, event) {
       const yr = new Date(at); yr.setUTCFullYear(yr.getUTCFullYear() + 1);
       const emailed = r?.repeat ? false : await mail(d, "order", event.id, to, () => orderEmail({
         founding: meta.plan === "founding", email: String(to).trim().toLowerCase(), paidOn: longDate(at), updatesUntil: longDate(yr.getTime()) }));
-      return ok({ kit: r, emailed });
+      const plan = meta.plan === "founding" ? "founding price" : "standard price";
+      const told = r?.repeat ? false : await money(d, { mail: "payment", ref: `pi:${o.payment_intent || o.id}`, kind: "kit", amount: o.amount_total,
+        real: live, email: to, detail: r?.duplicate ? "second payment, sent straight back" : meta.plan }, paid(`Kit, ${plan}`, o.amount_total, to, at));
+      return ok({ kit: r, emailed, told });
     }
     if (meta.item === "renewal") {
-      return ok({ renewal: await d.rpc("stripe_renewal_paid", { p_member: meta.member_id, p_customer: o.customer,
-        p_session: o.id, p_payment_intent: o.payment_intent, p_amount: o.amount_total, p_live: live }) });
+      const renewal = await d.rpc("stripe_renewal_paid", { p_member: meta.member_id, p_customer: o.customer,
+        p_session: o.id, p_payment_intent: o.payment_intent, p_amount: o.amount_total, p_live: live });
+      const who = o.customer_details?.email || o.customer_email;
+      const told = await money(d, { mail: "payment", ref: `pi:${o.payment_intent || o.id}`, kind: "renewal", amount: o.amount_total,
+        real: live, email: who }, paid(WHAT.renewal, o.amount_total, who, at));
+      return ok({ renewal, told });
     }
     if (meta.item === "robot_care" && o.subscription) {
       const sub = await d.stripe(`subscriptions/${o.subscription}`, null, "GET");
@@ -223,7 +270,35 @@ export async function handle(d, event) {
     // Events can arrive out of order, so read the subscription as it stands now and never trust an old snapshot.
     let sub = o;
     try { sub = await d.stripe(`subscriptions/${o.id}`, null, "GET"); } catch (e) { d.log("stripe: using the event's copy of", o.id, String(e)); }
-    return ok({ care: await careFromSub(d, sub) });
+    const care = await careFromSub(d, sub);
+    let told = false;
+    if (sub.metadata?.member_id && (sub.cancel_at_period_end || sub.cancel_at || sub.status === "canceled")) {
+      const why = sub.cancellation_details || {};
+      const reason = REASONS[why.feedback] || (why.reason === "payment_failed" ? "Payment failed" : why.reason === "cancellation_requested" ? "Didn't say" : "Didn't say");
+      const comment = String(why.comment || "").trim().slice(0, 500);
+      const ends = sub.status === "canceled" ? day(sub.ended_at || sub.canceled_at) : day(sub.cancel_at || sub.items?.data?.[0]?.current_period_end || sub.current_period_end);
+      const real = !!(event.livemode ?? sub.livemode) && sub.metadata.rehearsal !== "1";
+      let who = null;
+      try { who = d.memberByCustomer ? (await d.memberByCustomer(sub.customer))?.email : null; } catch { /* the email still goes */ }
+      told = await money(d, { mail: "cancel", ref: `cancel:${sub.id}`, kind: "care_cancel", amount: 0, real, email: who,
+        detail: comment ? `${reason}: ${comment}` : reason }, (test) => ({ DETAIL: `Robot Care cancelled: ${reason}`,
+        HEADLINE: "Robot Care cancelled", SUB: `${who || "A member"} cancelled Robot Care.`, PILL: test ? "Test" : "Cancelled",
+        REASON: reason, COMMENT: comment || "Nothing written", WHO: who || "Not known", ENDS: ends ? longDate(Date.parse(ends + "T12:00:00Z")) : "Not known" }));
+    }
+    return ok({ care, told });
+  }
+  // A Robot Care month paid (the first and every one after). Only subscriptions this function made (member_id).
+  if (event.type === "invoice.paid") {
+    const subId = o.parent?.subscription_details?.subscription || o.subscription;
+    if (!subId || !(o.amount_paid > 0)) return ok({ ignored: "no subscription payment" });
+    let sub = null;
+    try { sub = await d.stripe(`subscriptions/${subId}`, null, "GET"); } catch (e) { d.log("stripe: could not read", subId, String(e)); }
+    if (!sub?.metadata?.member_id) return ok({ ignored: "not ours" });
+    const real = !!event.livemode && sub.metadata.rehearsal !== "1";
+    const who = o.customer_email;
+    const told = await money(d, { mail: "payment", ref: `in:${o.id}`, kind: "robot_care", amount: o.amount_paid, real, email: who,
+      detail: o.billing_reason === "subscription_create" ? "first month" : "monthly" }, paid(WHAT.robot_care, o.amount_paid, who, at));
+    return ok({ care_paid: true, told });
   }
   if (event.type === "charge.refunded") {
     if (!o.refunded) return ok({ partial: true });   // only a full refund ends anything
@@ -244,7 +319,18 @@ export async function handle(d, event) {
       try { m = await d.memberByCustomer(o.customer); } catch (e) { d.log("stripe: could not read the member for a refund:", String(e)); }
       if (m?.robot_care_sub_id) emailed = await mail(d, "care-refund", event.id, m.email, () => careRefundEmail({ amount: pounds(o.amount_refunded ?? o.amount), refundedOn: longDate(at), card: cardLine(o) }));
     }
-    return ok({ refund: r, emailed });
+    // Recorded for the running total. A refund of a recorded payment is as real as that payment was; otherwise it is
+    // real only in live mode, outside the rehearsal, for a member who isn't the owner or a test account.
+    let m2 = null;
+    try { m2 = o.customer && d.memberByCustomer ? await d.memberByCustomer(o.customer) : null; } catch { /* still recorded */ }
+    const what = r?.known ? (r.item === "kit" ? "Kit" : WHAT[r.item] || r.item) : m2?.robot_care_sub_id ? WHAT.robot_care : "A payment";
+    const amt = o.amount_refunded ?? o.amount;
+    const who = m2?.email || o.billing_details?.email || o.receipt_email;
+    const told = await money(d, { mail: "refund", ref: `re:${o.id || o.payment_intent}`, kind: "refund", amount: -amt, orig: o.payment_intent ? `pi:${o.payment_intent}` : null,
+      real: !!event.livemode && (o.metadata || {}).rehearsal !== "1" && !(m2 && ["owner", "test"].includes(m2.plan)), email: who, detail: r?.item || (m2?.robot_care_sub_id ? "robot_care" : null) },
+      (test) => ({ DETAIL: `Refund, ${gbp(amt)}`, HEADLINE: `${gbp(amt)} refunded`, SUB: `${what}, refunded to ${who || "the buyer"}.`,
+        PILL: test ? "Test refund" : "Refunded", WHAT: what, AMOUNT: gbp(amt), WHO: who || "Not known", WHEN: londonTime(at) }));
+    return ok({ refund: r, emailed, told });
   }
   return ok({ ignored: event.type });
 }
