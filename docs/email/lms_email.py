@@ -12,6 +12,20 @@ including the internal ones to me, and flag (Internal) in the subject"):
     `bgcolor` attribute as well as the inline background longhand, so Apple Mail and Outlook leave the colours alone;
   * `subject()` prefixes "(Internal) " unless `internal=False` — only emails to members or customers pass False.
 
+v2.11 (4 Dec 2026, Amit: "make it more obvious ... Pill at the top?") — member mail: render(chip_tone="pink") fills the top-bar
+  chip in pink, so a practice account's email reads "Practice" at a glance. CHIP_TONES marks it.
+v2.9 (21 Nov 2026, Amit) — internal mail only: the black scheme becomes "Petrol" (page #0B2530, cards #143746), because
+  My Robot Trader's public site now uses black. Background shades only; see _INTERNAL. Member mail is unchanged.
+v2.8 (18 Nov 2026, Amit chose "A" for the daily P&L: "most people just want to see how much money the robot has lost or made") —
+  member mail only, additive and opt-in: render(figure={...}) puts the day's money in the header card as the biggest thing in the
+  email, with the day's one-liner under it and two stats in inset boxes (v2.8.1). FIGURE_HEADER = True marks it. See _figure_header().
+v2.7 (4 Nov 2026, Amit: "ensure these are the templates and no drift") — every internal email is one of six notices, so its
+  colour says what it means before it's opened (hub DECISIONS D37). NOTICES below is the one table; the top card's outline, the
+  INTERNAL NOTICE label, the eyebrow, status pills and the robot all come from it. Only the top card has an outline: no logo ring and no
+  coloured rule on other cards (Amit, 4 Nov 2026). render() always picks one: pass notice=
+  to say which, otherwise notice_for() works it out, so an internal email can't go out without one. Member mail is unchanged.
+  last-man-standing's internal_email.ts copies NOTICES and a test there fails if the two differ.
+
 v2.5 (23 Oct 2026, approved by Amit) — additive: the same cards as v2.4, plus (v2.5.1) the green tag sits at the right edge and
 (v2.5.3, 24 Oct) tag columns are pinned right at 1% width and ticks get an 8px gap, because the iPhone Gmail app enlarges
 text and re-shares spare width, which pulled tags in from the edge and butted ticks against their text:
@@ -29,6 +43,9 @@ v2.6.1 (24 Oct 2026, approved by Amit: "go ahead with the black theme ... for in
   * new blocks: `items` [(tag, kind, title, note, link|None)] numbered rows with the tag pinned right (a tag that
     repeats the card's own tag is dropped), and `tiles` [(label, value, note)] in the website dashboard's tile style;
   * LMS_BRAND / LMS_LOGO added; solid_tag(label, kind) for callers that build their own rows.
+v2.6.8 (2 Nov 2026, Amit) — internal mail only: headings break long words so a phone layout can't overflow, and a black
+  outline covers the side strips the iPhone Gmail app adds. `light only` stays: declaring dark, or nothing, made that app
+  invert the black page to white. Member mail is unchanged.
 v2.6.5 (25 Oct 2026, Amit's robot picks) — member emails get one robot per email type, in the course style with
   hands and no tag: up day upchart, quieter day tea, all quiet sleep, your turn phone, paused pause sign, milestone trophy,
   setup check magnifier tick; new moods reminder (alarm clock), sent (paper plane), refused / setupfix (wrench), answer
@@ -54,9 +71,9 @@ Public surface (unchanged from v1, two optional additions):
 `blocks` is a list of dicts, each one card: `heading`, optional `status` (label, kind), and one of `prose` (str or list),
 `table` ({"headers": [...], "rows": [[...]]}), `pills` (list of str or (label, kind)), or `kv` (list of (label, value)).
 A block may set `accent: True` to draw it with a green left rule (use for the one thing that needs the reader).
-`kind` for a pill is green / amber / red / muted. `buttons` is a list of (label, url, primary_bool) shown under the cards.
+`button`, `small` and `health` blocks: see v2.6.8 below. `kind` for a pill is green / amber / red / muted. `buttons` is a list of (label, url, primary_bool) shown under the cards.
 `tone="up"` turns the headline green (a gain); `subtitle` and prose paragraphs may be lists of strings and (text, "gain")
-pairs so successes read in bold green. A `days` block ([(label, change), ...]) draws a week strip. `internal` (default True) puts a green INTERNAL badge beside the wordmark: pass internal=False for anything a member,
+pairs so successes read in bold green. A `days` block ([(label, change), ...]) draws a week strip; add "today": <index> to outline today's tile. `internal` (default True) puts a green INTERNAL badge beside the wordmark: pass internal=False for anything a member,
 customer or player receives (same rule as subject()). `brand` is (tile_letter, wordmark, pink_suffix[, logo_url]); with a logo_url the tile is that image (the website's mark), else a green
 tile with the letter. `mood` is an image URL shown beside the headline (the robot moods live at myrobotisa.com/email/robot-*.png;
 use `mood_for(change)`). A block may carry `more: {"summary": "Show the funds", "items": [...]}`: a show/hide list (<details>, which
@@ -109,7 +126,9 @@ MOODS = {"up": _E + "robot-upchart.png", "milestone": _E + "robot-trophy.png", "
          "headset": _E + "robot-bulb.png", "sorry": _E + "robot-chatphone.png", "setup": _E + "robot-check.png",
          "reminder": _E + "robot-schedule.png", "sent": _E + "robot-paperplane.png", "refused": _E + "robot-wrench.png",
          "setupfix": _E + "robot-wrench.png", "answer": _E + "robot-bulb.png", "advice": _E + "robot-shrug.png",
-         "reply": _E + "robot-chatphone.png", "signin": _E + "robot-codecard.png"}
+         "reply": _E + "robot-chatphone.png", "signin": _E + "robot-codecard.png",
+         # v2.6.6 (1 Nov 2026, Amit): the welcome and the "sales open" email use the megaphone; newsletter mail the newspaper.
+         "welcome": _E + "robot-megaphone.png", "salesopen": _E + "robot-megaphone.png", "newsletter": _E + "robot-newspaper.png"}
 MOODS["steady"], MOODS["flat"] = MOODS["calm"], MOODS["quiet"]
 # v2.5 (23 Oct 2026): Stock Boom Hunter emails use the same robots with an S.B.H. tag (myrobotisa.com/email/sbh/);
 # render() swaps them in automatically whenever the brand is SBH_BRAND.
@@ -225,17 +244,62 @@ def _tile_text(part) -> str:
     return "".join(out)
 
 
-def _tiles(rows) -> str:
-    out = []
-    for i, r in enumerate(rows):
-        label, value, note = r[0], r[1], (r[2] if len(r) > 2 else "")
-        out.append(
-            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {_bg(CARD_DEEP)}'
-            f'border:1px solid {HAIRLINE};border-radius:14px;margin:{0 if i == 0 else 10}px 0 0;"><tr><td style="padding:14px 16px;">'
-            f'<div style="font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:{MUTED};font-family:{FONT_STACK};">{esc(label)}</div>'
-            f'<div style="margin-top:4px;font-size:22px;font-weight:600;line-height:1.25;color:{INK};font-family:{TILE_MONO};">{_tile_text(value)}</div>'
-            + (f'<div style="margin-top:2px;font-size:13px;line-height:1.45;color:{MUTED};font-family:{FONT_STACK};">{_tile_text(note)}</div>' if note else "")
-            + '</td></tr></table>')
+def _tile(r, top) -> str:
+    label, value, note = r[0], r[1], (r[2] if len(r) > 2 else "")
+    return (
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {_bg(CARD_DEEP)}'
+        f'border:1px solid {HAIRLINE};border-radius:14px;margin:{top}px 0 0;"><tr><td style="padding:14px 16px;">'
+        f'<div style="font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:{MUTED};font-family:{FONT_STACK};">{esc(label)}</div>'
+        f'<div style="margin-top:4px;font-size:22px;font-weight:600;line-height:1.25;color:{INK};font-family:{TILE_MONO};">{_tile_text(value)}</div>'
+        + (f'<div style="margin-top:2px;font-size:13px;line-height:1.45;color:{MUTED};font-family:{FONT_STACK};">{_tile_text(note)}</div>' if note else "")
+        + '</td></tr></table>')
+
+
+METER_COLORS = {"green": "#00E87A", "amber": "#FFA63D", "red": "#FF4D7A"}
+
+
+def _meter(meter: dict) -> str:
+    """v2.10 (Amit, 26 Nov 2026, the GitHub minutes card): one bar under a tile. `parts` are (percent, colour) segments
+    from the left, the rest is empty track; `key` names the colours; `ends` are the two labels under the bar's ends."""
+    parts = [(max(0.0, float(p)), METER_COLORS.get(c, METER_COLORS["green"])) for p, c in meter.get("parts", []) if float(p) > 0]
+    total = sum(p for p, _c in parts)
+    if total > 100:
+        parts = [(p * 100 / total, c) for p, c in parts]
+    rest = max(0.0, 100 - sum(p for p, _c in parts))
+    cell = 'height:12px;line-height:12px;font-size:0;'
+    cells = "".join(f'<td width="{p:.1f}%" bgcolor="{c}" style="width:{p:.1f}%;background:{c};background-color:{c};{cell}">&nbsp;</td>'
+                    for p, c in parts)
+    if rest:
+        cells += f'<td width="{rest:.1f}%" {_bg(PAGE)}width:{rest:.1f}%;{cell}">&nbsp;</td>'
+    small = f'font-size:11.5px;line-height:1.4;color:{MUTED};font-family:{FONT_STACK};'
+    key = " &nbsp; ".join(f'<span style="color:{METER_COLORS.get(c, METER_COLORS["green"])};">&#9632;</span> {esc(t)}'
+                          for t, c in meter.get("key", []))
+    ends = list(meter.get("ends", ("", ""))) + ["", ""]
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0 0;border-radius:6px;overflow:hidden;"><tr>{cells}</tr></table>'
+            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 4px;"><tr>'
+            f'<td style="{small}white-space:nowrap;">{esc(ends[0])}</td><td align="center" style="{small}">{key}</td>'
+            f'<td align="right" style="{small}white-space:nowrap;">{esc(ends[1])}</td></tr></table>')
+
+
+def _tiles(rows, pair=None, meter=None) -> str:
+    """Stacked tiles. v2.10: `pair` is two row indices drawn side by side (short values only: each gets half a phone);
+    `meter` draws a bar after row `meter["after"]` (default 0). A theme older than v2.10 ignores both and stacks."""
+    rows = list(rows)
+    pair = [i for i in (pair or []) if isinstance(i, int) and 0 <= i < len(rows)]
+    pair = pair if len(pair) == 2 and pair[1] == pair[0] + 1 else []
+    out, i = [], 0
+    while i < len(rows):
+        top = 0 if i == 0 else 10
+        if pair and i == pair[0]:
+            out.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
+                       f'<td width="50%" valign="top" style="width:50%;padding-right:5px;">{_tile(rows[i], top)}</td>'
+                       f'<td width="50%" valign="top" style="width:50%;padding-left:5px;">{_tile(rows[i + 1], top)}</td></tr></table>')
+            last, i = i + 1, i + 2
+        else:
+            out.append(_tile(rows[i], top))
+            last, i = i, i + 1
+        if meter and i - 1 >= meter.get("after", 0) > last - (2 if pair and last == pair[1] else 1):
+            out.append(_meter(meter))
     return "".join(out)
 
 
@@ -262,18 +326,29 @@ def _segments(sub) -> str:
     return "".join(out)
 
 
-def _days(days) -> str:
-    """A week strip: one tile per day, green for an up day, plum for a down or flat day (never red), amount beneath."""
+def _days(days, today=None) -> str:
+    """A week strip: one tile per day, green for an up day, plum for a down or flat day (never red).
+    v2.7.1 (4 Nov 2026, Amit): `today` is the index of today's tile, drawn with a pink outline and white text so a lone green
+    up day isn't read as "you are here". Colour still only means up or down; an up day today stays green inside the outline.
+    v2.8.3 (19 Nov 2026, his option 2): the amount sits inside the tile in whole pounds, on one line, because "−£25.09" under a
+    phone-width column broke after the minus sign. The exact total is the card's status pill. A tile with no amount (W1 to W7)
+    is the label alone, as before."""
     cells = []
-    for label, chg in days:
+    for i, (label, chg) in enumerate(days):
         up = chg is not None and chg > 0
         bgc = GREEN_BG if up else MUTED_BG
         fg = GREEN if up else MUTED
-        amt = "" if chg is None else (("+" if chg > 0 else "\u2212" if chg < 0 else "") + f"£{abs(chg):,.2f}")
+        pounds = None if chg is None else int(abs(chg) + 0.5)
+        amt = "" if chg is None else (("+" if chg > 0 and pounds else "\u2212" if chg < 0 and pounds else "") + f"£{pounds:,}")
+        now = i == today
+        if now and not up:
+            fg = INK
+        pad = "padding:7px 0;" if amt else "padding:6px 0;"
+        ring = f"border:2px solid {PINK};{pad}" if now else f"border:2px solid {bgc};{pad}"   # same size with or without the outline
+        inner = (f'<div style="font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;">{esc(label)}</div>'
+                 + (f'<div style="margin-top:3px;font-size:12px;font-weight:800;white-space:nowrap;">{esc(amt)}</div>' if amt else ""))
         cells.append(f'<td align="center" valign="top" style="padding:0 3px;vertical-align:top;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">'
-                     f'<tr><td align="center" {_bg(bgc)}border-radius:10px;padding:8px 2px;font-size:11px;font-weight:800;letter-spacing:.06em;'
-                     f'text-transform:uppercase;color:{fg};font-family:{FONT_STACK};">{esc(label)}</td></tr>'
-                     f'<tr><td align="center" style="padding-top:6px;font-size:12px;font-weight:700;color:{fg};font-family:{FONT_STACK};">{esc(amt)}</td></tr>'
+                     f'<tr><td align="center" {_bg(bgc)}border-radius:12px;{ring}color:{fg};font-family:{FONT_STACK};">{inner}</td></tr>'
                      f'</table></td>')
     return f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>{"".join(cells)}</tr></table>'
 
@@ -324,6 +399,52 @@ def _checks(rows) -> str:
     return f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{"".join(out)}</table>'
 
 
+
+# v2.6.7 (1 Nov 2026, Amit picked receipt C for the Sunday plan, and for the orders-sent email the receipt led by a
+# Face ID strip instead of a stamp, with the member's strategy in the top bar): a receipt.
+#   receipt: {"groups": [{"label": "Selling", "kind": "sell"|"buy", "rows": [(title, note, amount_text), ...]}, ...],
+#             "total": (label, amount_text, positive),            # the dashed bottom line, e.g. cash after this week
+#             "approved": {"title": "Approved with Face ID", "sub": "Sun 1 Nov, 21:07 GMT · nothing left for you to do"}}
+# Sell is pink and buy green, the same colours as the red and green solid tags. The Face ID icon is a PNG (email apps
+# drop SVG); the words carry the meaning with images off.
+FACEID_ICON = _E + "icon-faceid.png"
+GREEN_BG_DARK = "#14402C"   # the green pill's background on dark
+_SIDE = {"sell": "#FF4D7A", "buy": "#00E87A"}
+
+
+def _receipt(r: dict) -> str:
+    out = []
+    ap = r.get("approved")
+    if ap:
+        sub = f'<div style="margin-top:1px;font-size:13px;line-height:1.45;color:{MUTED};">{esc(ap["sub"])}</div>' if ap.get("sub") else ""
+        out.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {_bg(GREEN_BG_DARK)}border-radius:14px;margin:0 0 14px;">'
+                   f'<tr><td width="52" style="width:52px;padding:12px 0 12px 14px;"><img src="{esc(ap.get("icon") or FACEID_ICON)}" width="38" height="38" '
+                   f'alt="" style="display:block;width:38px;height:38px;border:0;"></td><td style="padding:12px 14px 12px 12px;font-family:{FONT_STACK};">'
+                   f'<div style="font-size:15px;font-weight:800;color:{GREEN};">{esc(ap.get("title") or "Approved")}</div>{sub}</td></tr></table>')
+    rows = []
+    for g in r.get("groups") or []:
+        col = _SIDE.get(g.get("kind"), MUTED)
+        rows.append(f'<tr><td colspan="2" style="padding:10px 0 2px;font-family:{FONT_STACK};">'
+                    f'<span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:{col};'
+                    f'background-color:{col};margin-right:8px;"></span><span style="font-size:12px;font-weight:900;'
+                    f'letter-spacing:.1em;text-transform:uppercase;color:{col};">{esc(g.get("label", ""))}</span></td></tr>')
+        for title, note, amount in g.get("rows") or []:
+            rows.append(
+                f'<tr><td valign="top" style="padding:9px 10px 9px 0;font-family:{FONT_STACK};">'
+                f'<div style="font-size:15px;font-weight:700;line-height:1.35;color:{INK};">{esc(title)}</div>'
+                + (f'<div style="margin-top:2px;font-size:13px;line-height:1.45;color:{MUTED};">{esc(note)}</div>' if note else "")
+                + f'</td><td valign="top" align="right" style="padding:9px 0;font-size:15px;font-weight:800;color:{INK};'
+                f'font-family:{FONT_STACK};white-space:nowrap;">{esc(amount)}</td></tr>')
+    tot = r.get("total")
+    if tot:
+        label, amount, positive = tot
+        dashed = f"border-top:2px dashed {HAIRLINE};"
+        rows.append(f'<tr><td style="padding:12px 0 0;{dashed}font-size:14px;font-weight:800;color:{MUTED};font-family:{FONT_STACK};">'
+                    f'{esc(label)}</td><td align="right" style="padding:12px 0 0;{dashed}font-family:{HEAD_STACK};font-size:22px;'
+                    f'color:{GREEN if positive else INK};white-space:nowrap;">{esc(amount)}</td></tr>')
+    out.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{"".join(rows)}</table>')
+    return "".join(out)
+
 def _link(link) -> str:
     """v2.5: a block can end with one green text link: ("Open the run", url)."""
     label, url = link
@@ -361,12 +482,105 @@ def scenario(change: float | None, paused: bool = False, to_approve: int = 0, mi
     return {"key": key, "robot": MOODS[key], "tone": "up" if key in ("up", "milestone") else None, "lead": lead}
 
 
+# v2.6.8 (4 Nov 2026, Amit: "Review the fix should be in the same pane"; Health "clearer on what's happening and actions").
+#   button: (label, url, primary)   a pill button inside the card that asks for the tap
+#   small:  "text"                  a quiet line under it
+#   health: [(mark, title, now, robot, you), ...]   mark ok | warn | bad. One row per thing, always answering the same three
+#           questions. Owner mail only: member mail never shows red.
+BLOCK_BUTTONS = True
+_HEALTH = {"ok": ("&#10003;", GREEN), "warn": ("!", AMBER_FG), "bad": ("&#10005;", "#FF8FB0")}
+
+
+def _health(rows) -> str:
+    out = []
+    for mark, title, now, robot, you in rows:
+        g, c = _HEALTH.get(mark, _HEALTH["ok"])
+        strong = c if mark != "ok" else None
+        def line(k, v, col=None):
+            return (f'<tr><td valign="top" width="58" style="width:58px;font-size:13px;line-height:1.45;color:{MUTED};padding:3px 8px 0 0;font-family:{FONT_STACK};">{k}</td>'
+                    f'<td style="font-size:14px;line-height:1.45;color:{col or INK};padding-top:3px;font-weight:{800 if col else 400};font-family:{FONT_STACK};">{esc(v)}</td></tr>')
+        out.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;"><tr>'
+                   f'<td width="22" valign="top" style="width:22px;color:{c};font-weight:800;font-size:16px;font-family:{FONT_STACK};">{g}</td>'
+                   f'<td style="font-size:15px;font-weight:800;color:{INK};font-family:{FONT_STACK};">{esc(title)}</td></tr><tr><td></td><td>'
+                   f'<table role="presentation" cellpadding="0" cellspacing="0">{line("Now", now)}{line("Robot", robot)}{line("You", you, strong)}</table></td></tr></table>')
+    return "".join(out)
+
+
+# v2.7.2 (4 Nov 2026, Amit picked this over the top-five list): what's in the pot on one card. A split bar made of table cells
+# (no images), every holding in groups with pounds and share lined up on the right, then cash and the total.
+#   pot: {"split": [(label, pct, "green"|"pink"|"muted"), ...],
+#         "groups": [(label, total_text, [(name, value_text, share_text), ...]), ...],
+#         "lines": [(label, value_text), ...]}
+POT_BLOCK = True
+CHIP_TONES = ("pink",)   # v2.11: render(chip_tone="pink") is understood
+_POT_COLOURS = {"green": GREEN, "pink": PINK, "muted": MUTED}
+
+
+def _pot(p: dict) -> str:
+    parts = [(lab, pct, _POT_COLOURS.get(kind, MUTED)) for lab, pct, kind in p.get("split") or [] if pct > 0]
+    bar = "".join(f'<td width="{pct}%" height="12" {_bg(c)}width:{pct}%;height:12px;line-height:12px;font-size:1px;">&nbsp;</td>' for _, pct, c in parts)
+    key = "".join(f'<td style="padding-top:8px;font-size:12px;color:{MUTED};font-family:{FONT_STACK};white-space:nowrap;">'
+                  f'<span style="display:inline-block;width:8px;height:8px;border-radius:4px;background:{c};background-color:{c};margin-right:5px;"></span>'
+                  f'{esc(lab)} {pct}%</td>' for lab, pct, c in parts)
+    head = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;border-radius:6px;overflow:hidden;"><tr>{bar}</tr></table>'
+            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:6px;"><tr>{key}</tr></table>') if parts else ""
+    def sum_row(label, value, colour=MUTED):
+        line = f"border-bottom:1px solid {HAIRLINE};" if colour == MUTED else ""
+        return (f'<tr><td style="padding:12px 0 6px;{line}font-size:13px;font-weight:800;color:{colour};font-family:{FONT_STACK};">{esc(label)}</td>'
+                f'<td colspan="2" align="right" style="padding:12px 0 6px;{line}font-size:13px;font-weight:800;color:{colour};font-family:{FONT_STACK};white-space:nowrap;">{esc(value)}</td></tr>')
+    rows = []
+    for label, total, items in p.get("groups") or []:
+        rows.append(sum_row(label, total))
+        for name, value, share in items:
+            rows.append(f'<tr><td style="padding:8px 8px 0 0;font-size:15px;line-height:1.35;color:{INK};font-family:{FONT_STACK};">{esc(name)}</td>'
+                        f'<td align="right" valign="top" style="padding-top:8px;font-size:15px;font-weight:700;color:{INK};font-family:{FONT_STACK};white-space:nowrap;">{esc(value)}</td>'
+                        f'<td align="right" valign="top" width="42" style="width:42px;padding-top:10px;font-size:12px;color:{MUTED};font-family:{FONT_STACK};white-space:nowrap;">{esc(share)}</td></tr>')
+    lines = p.get("lines") or []
+    for i, (label, value) in enumerate(lines):
+        rows.append(sum_row(label, value, INK if i == len(lines) - 1 else MUTED))
+    return f'{head}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{"".join(rows)}</table>'
+
+
+# v2.7.3 (6 Nov 2026, Amit picked option A): the safety stop card, laid out like the pot card. A bar of table cells runs from
+# the stop to the high point and empties as the pot falls, then the figures line up the same way as the pot's.
+#   safety: {"fill": 20, "tone": "green"|"amber"|"muted", "ends": (left_label, right_label),
+#            "rows": [(label, value_text), ...], "total": (label, value_text, share_text_or_None), "note": str}
+SAFETY_BLOCK = True
+_SAFETY_TONES = {"green": GREEN, "amber": AMBER_FG, "muted": MUTED}
+
+
+def _safety(s: dict) -> str:
+    fill = max(0, min(100, int(s.get("fill") or 0)))
+    colour = _SAFETY_TONES.get(s.get("tone"), MUTED)
+    cell = lambda pct, c: f'<td width="{pct}%" height="12" {_bg(c)}width:{pct}%;height:12px;line-height:12px;font-size:1px;">&nbsp;</td>'  # noqa: E731
+    cells = (cell(fill, colour) if fill else "") + (cell(100 - fill, CARD_DEEP) if fill < 100 else "")
+    left, right = s.get("ends") or ("", "")
+    end = lambda text, side: (f'<td align="{side}" style="padding-top:8px;font-size:12px;color:{MUTED};font-family:{FONT_STACK};'  # noqa: E731
+                              f'white-space:nowrap;">{esc(text)}</td>')
+    head = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;border-radius:6px;overflow:hidden;"><tr>{cells}</tr></table>'
+            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:4px;"><tr>{end(left, "left")}{end(right, "right")}</tr></table>')
+    rows = "".join(f'<tr><td style="padding:8px 8px 0 0;font-size:15px;line-height:1.35;color:{INK};font-family:{FONT_STACK};">{esc(label)}</td>'
+                   f'<td align="right" valign="top" style="padding-top:8px;font-size:15px;font-weight:700;color:{INK};font-family:{FONT_STACK};white-space:nowrap;">{esc(value)}</td></tr>'
+                   for label, value in s.get("rows") or [])
+    rule = f'<tr><td colspan="2" height="12" style="height:12px;line-height:12px;font-size:1px;border-bottom:1px solid {HAIRLINE};">&nbsp;</td></tr>'
+    label, value, share = s["total"]
+    tail = (f' <span style="font-size:12px;font-weight:400;color:{MUTED};">{esc(share)}</span>' if share else "")
+    total = (f'<tr><td style="padding:12px 8px 0 0;font-size:15px;font-weight:800;color:{INK};font-family:{FONT_STACK};">{esc(label)}</td>'
+             f'<td align="right" valign="top" style="padding-top:12px;font-size:15px;font-weight:800;color:{INK};font-family:{FONT_STACK};white-space:nowrap;">{esc(value)}{tail}</td></tr>')
+    note = f'<div style="margin-top:14px;font-size:13px;line-height:1.55;color:{MUTED};font-family:{FONT_STACK};">{esc(s.get("note") or "")}</div>'
+    return f'{head}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{rows}{rule}{total}</table>{note}'
+
+
 def _block_body(block: dict) -> str:
     return (_block_body_inner(block) + (_more(block["more"]) if block.get("more") else "")
-            + (_link(block["link"]) if block.get("link") else ""))
+            + (_link(block["link"]) if block.get("link") else "")
+            + (f'<div style="margin-top:12px;">{button(*block["button"])}</div>' if block.get("button") else "")
+            + (f'<div style="margin-top:8px;font-size:13px;line-height:1.5;color:{MUTED};font-family:{FONT_STACK};">{esc(block["small"])}</div>' if block.get("small") else ""))
 
 
 def _block_body_inner(block: dict) -> str:
+    if "health" in block:
+        return _health(block["health"])
     if "spark" in block:
         return _spark(block["spark"]) + ('<div style="height:12px;line-height:12px;">&nbsp;</div>' + _prose(block["prose"]) if block.get("prose") else "")
     if "items" in block:
@@ -376,16 +590,26 @@ def _block_body_inner(block: dict) -> str:
         return _checks(block["checks"]) + ('<div style="height:8px;line-height:8px;">&nbsp;</div>' + _prose(block["prose"]) if block.get("prose") else "")
     if "did" in block:
         return _did(block["did"])
+    if "steps" in block:
+        return _steps(block["steps"])
+    if "ticks" in block:
+        return _ticks(block["ticks"]) + (_prose(block["prose"]) if block.get("prose") else "")
     if "milestone" in block:
         return _milestone(block["milestone"])
+    if "pot" in block:
+        return _pot(block["pot"])
+    if "safety" in block:
+        return _safety(block["safety"])
     if "days" in block:
-        return _days(block["days"]) + ('<div style="height:14px;line-height:14px;">&nbsp;</div>' + _prose(block["prose"]) if block.get("prose") else "")
+        return _days(block["days"], block.get("today")) + ('<div style="height:14px;line-height:14px;">&nbsp;</div>' + _prose(block["prose"]) if block.get("prose") else "")
     if "table" in block:
         return table(block["table"]["headers"], block["table"]["rows"])
     if "pills" in block:
         return _pill_row(block["pills"])
     if "tiles" in block:
-        return _tiles(block["tiles"])
+        return _tiles(block["tiles"], block.get("pair"), block.get("meter"))
+    if "receipt" in block:
+        return _receipt(block["receipt"])
     if "kv" in block:
         return _kv(block["kv"])
     return _prose(block.get("prose", ""))
@@ -413,7 +637,57 @@ def button(label: str, url: str, primary: bool = True) -> str:
             f'border-radius:999px;margin:6px 8px 6px 0;font-family:{FONT_STACK};">{esc(label)}</a>')
 
 
+# v2.6.6 (1 Nov 2026, Amit picked options B, D, E and F for the welcome): website-style blocks.
+#   steps:  [(when, text), ...]       numbered cards with green number circles (the website's 1-2-3 cards)
+#   ticks:  [text, ...]               green-tick lines (the website's check list)
+#   banner: {"text", "sub", "link": (label, url)}   a pink box, the website's news banner; a whole card of its own
+#   quote:  {"text", "by", "img"}     a short line from a person, with their picture and name in green
+def _steps(rows) -> str:
+    out = []
+    for i, (when, text) in enumerate(rows, 1):
+        out.append(
+            f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {_bg(CARD_DEEP)}border:1px solid {HAIRLINE};'
+            f'border-radius:{PANEL_RADIUS}px;margin:{0 if i == 1 else 10}px 0 0;"><tr><td style="padding:14px 16px;">'
+            f'<table role="presentation" cellpadding="0" cellspacing="0"><tr>'
+            f'<td width="28" height="28" align="center" {_bg(GREEN)}width:28px;height:28px;border-radius:14px;color:{ON_GREEN};'
+            f'font-size:14px;font-weight:900;font-family:{FONT_STACK};">{i}</td>'
+            f'<td style="padding-left:10px;font-size:15px;font-weight:800;color:{GREEN};font-family:{FONT_STACK};">{esc(when)}</td></tr></table>'
+            f'<div style="margin-top:6px;font-size:15px;line-height:1.55;color:{INK};font-family:{FONT_STACK};">{esc(text)}</div>'
+            f'</td></tr></table>')
+    return "".join(out)
+
+
+def _ticks(items) -> str:
+    rows = "".join(
+        f'<tr><td valign="top" width="24" style="width:24px;padding:0 0 8px;color:{GREEN};font-size:16px;font-weight:900;'
+        f'font-family:{FONT_STACK};">&#10003;</td><td style="padding:0 0 8px;font-size:15px;line-height:1.55;color:{INK};'
+        f'font-family:{FONT_STACK};">{esc(t)}</td></tr>' for t in items)
+    return f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{rows}</table>'
+
+
+def _banner(b: dict) -> str:
+    link = (f' <a href="{esc(b["link"][1])}" style="color:#FFFFFF;font-weight:800;">{esc(b["link"][0])} &rarr;</a>'
+            if b.get("link") else "")
+    sub = f'<br><span style="font-weight:600;">{esc(b["sub"])}</span>' if b.get("sub") else ""
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {_bg(PINK)}border-radius:16px;margin:0 0 14px;">'
+            f'<tr><td style="padding:16px 18px;font-size:15px;line-height:1.5;font-weight:800;color:#FFFFFF;font-family:{FONT_STACK};">'
+            f'{esc(b["text"])}{sub}{link}</td></tr></table>')
+
+
+def _quote(q: dict) -> str:
+    img = (f'<td valign="top" width="52" style="width:52px;"><img src="{esc(q["img"])}" width="40" height="40" alt="" '
+           f'style="display:block;width:40px;height:40px;border-radius:11px;border:2px solid {GREEN};"></td>') if q.get("img") else ""
+    return panel(f'<tr><td style="padding:20px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>{img}'
+                 f'<td style="font-size:15px;line-height:1.6;color:{INK};font-family:{FONT_STACK};">&ldquo;{esc(q["text"])}&rdquo;'
+                 f'<div style="margin-top:6px;font-size:13px;font-weight:800;color:{GREEN};font-family:{FONT_STACK};">{esc(q["by"])}</div>'
+                 f'</td></tr></table></td></tr>')
+
+
 def _block_html(block: dict) -> str:
+    if "banner" in block:
+        return _banner(block["banner"])
+    if "quote" in block:
+        return _quote(block["quote"])
     if "milestone" in block:
         inner = section(block.get("heading", ""), _block_body(block), block.get("status"))
         return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {_bg(GREEN_BG)}'
@@ -422,6 +696,39 @@ def _block_html(block: dict) -> str:
 
 
 # ---------------------------------------------------------------- public API
+# v2.8 (18 Nov 2026, Amit chose option A): the day's money is the headline of the member P&L email.
+FIGURE_HEADER = True
+FIGURE_TONES = {"up": GREEN, "down": "#FF7AC0", "flat": INK}   # a down day is a soft pink, never red
+
+
+def _figure_header(eyebrow_text: str, fig: dict, mood: str | None) -> str:
+    """fig = {"value": "\u2212£19.77", "tone": "up"|"down"|"flat", "label": "The robot today",
+    "line": "A quieter day · rules held" (or segments, as for subtitle), "stats": [(label, value), ...] (two fit a phone)}."""
+    colour = FIGURE_TONES.get(fig.get("tone") or "flat", INK)
+    robot = (f'<td width="56" align="right" style="width:56px;vertical-align:top;"><img src="{esc(mood)}" width="56" height="56" alt="" '
+             f'style="display:block;width:56px;height:56px;"></td>') if mood else ""
+    top = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="vertical-align:top;">{eyebrow(eyebrow_text)}'
+           f'<div style="font-size:14px;color:{MUTED};font-family:{FONT_STACK};">{esc(fig.get("label") or "The robot today")}</div></td>{robot}</tr></table>')
+    big = (f'<div style="font-family:{HEAD_STACK};font-size:64px;font-weight:400;line-height:1;letter-spacing:.01em;color:{colour};'
+           f'margin:6px 0 10px;white-space:nowrap;">{esc(fig["value"])}</div>')
+    line = f'<div style="font-size:17px;color:{INK};font-family:{FONT_STACK};">{_segments(fig.get("line") or "")}</div>' if fig.get("line") else ""
+    stats = fig.get("stats") or []
+    # v2.8.1 (Amit, 18 Nov 2026, option 2): the stats are two inset boxes in the body font, one-line labels, so a long label
+    # can't wrap and push its figure out of line, and the day's change stays the only big number. v2.8.2 (19 Nov 2026,
+    # his option 4, after pink read as too much): each box has a 2px green outline.
+    n = len(stats)
+    cells = "".join(
+        f'<td width="{100 // n}%" style="width:{100 // n}%;padding:{"0 5px 0 0" if i == 0 else "0 0 0 5px" if i == n - 1 else "0 5px"};vertical-align:top;">'
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {_bg(CARD_DEEP)}border-radius:{PANEL_RADIUS}px;border:2px solid {GREEN};"><tr><td style="padding:12px 14px;">'
+        f'<div style="font-size:12px;color:{MUTED};font-family:{FONT_STACK};white-space:nowrap;">{esc(k)}</div>'
+        f'<div style="font-size:20px;font-weight:800;color:{INK};font-family:{FONT_STACK};margin-top:2px;white-space:nowrap;">{esc(v)}</div>'
+        f'</td></tr></table></td>'
+        for i, (k, v) in enumerate(stats))
+    grid = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 0;"><tr>{cells}</tr></table>'
+            if cells else "")
+    return panel(f'<tr><td style="padding:22px 24px 24px;">{top}{big}{line}{grid}</td></tr>')
+
+
 def _render_core(title: str, eyebrow_text: str, subtitle: str, blocks: list[dict],
            cta: tuple[str, str] | None = None, footnote: str | None = None,
            brand: tuple | None = None,
@@ -430,32 +737,46 @@ def _render_core(title: str, eyebrow_text: str, subtitle: str, blocks: list[dict
            internal: bool = True,
            tone: str | None = None,
            badge: str | None = None,
-           label: str | None = None) -> str:
+           label: str | None = None,
+           hero: dict | None = None,
+           chip: str | None = None,
+           chip_tone: str | None = None,
+           accent: str | None = None,
+           figure: dict | None = None) -> str:
     # v2.5: badge overrides the green pill's text (default "Internal"), e.g. "Stock Boom Hunter" on the engine's own emails.
     b = tuple(brand) if brand else ((eyebrow_text.strip()[:1] or "R").upper(), eyebrow_text, "")
     tile, word, suffix = b[0], b[1], b[2]
-    if mood and len(b) > 3 and str(b[3]).endswith("sbh-robot.png") and mood.startswith(_E) and "/sbh/" not in mood:
+    if mood and len(b) > 3 and str(b[3]).endswith("sbh-robot.png") and mood.startswith(_E) and "/sbh/" not in mood and "/notice/" not in mood:
         mood = _to_tagged(mood).replace(_E, _E + "sbh/")
     logo = b[3] if len(b) > 3 else None
     suffix_html = ('' if word.endswith('.') else ' ') + '<span style="color:%s">%s</span>' % (PINK, esc(suffix)) if suffix else ""
     stacked = len(word + suffix) > 14   # v2.5.2 (Amit): a long name (Stock Boom Hunter) stays on ONE line, a touch smaller, never wrapping
     if label and not (len(b) > 4 and b[4] == "internal"):
         # v2.6.4: member emails with a label: logo top left, what the email is for top right, no wordmark.
+        # v2.6.7 (Amit, 1 Nov 2026, option B): chip="Adventurous" puts the member's strategy between the logo and the
+        # label, in a quiet outline chip.
+        # v2.11 (Amit, 4 Dec 2026): chip_tone="pink" fills the chip in I.S.A. pink, so a practice account's email says
+        # "Practice" at the top and can't be mistaken for real money.
+        ring = (f'border:1.5px solid {PINK};background:{PINK};background-color:{PINK};' if chip_tone == "pink"
+                else f'border:1.5px solid {HAIRLINE};')
+        mid = (f'<td align="center" style="vertical-align:middle;text-align:center;padding:0 8px;"><span style="display:inline-block;'
+               f'padding:5px 12px;border-radius:999px;{ring}color:{INK};font-size:11px;font-weight:800;'
+               f'letter-spacing:.08em;text-transform:uppercase;font-family:{FONT_STACK};white-space:nowrap;">{esc(chip)}</span></td>') if chip else ""
         left = (f'<img src="{esc(logo)}" width="40" height="40" alt="{esc(word)}" style="display:block;width:40px;height:40px;border-radius:11px;border:2px solid {GREEN};">'
                 if logo else f'<span style="font-family:{HEAD_STACK};font-size:22px;text-transform:uppercase;color:{INK};">{esc(word)}{suffix_html}</span>')
         brand_row = (
             f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 16px;"><tr>'
-            f'<td style="vertical-align:middle;">{left}</td>'
+            f'<td style="vertical-align:middle;">{left}</td>{mid}'
             f'<td align="right" style="vertical-align:middle;text-align:right;white-space:nowrap;"><span style="display:inline-block;padding:6px 12px;'
             f'border-radius:999px;background:{GREEN};background-color:{GREEN};color:{ON_GREEN};font-size:12px;font-weight:900;letter-spacing:.12em;'
             f'text-transform:uppercase;font-family:{FONT_STACK};white-space:nowrap;">{esc(label)}</span></td></tr></table>')
     elif len(b) > 4 and b[4] == "internal":
         # v2.6.1 (Amit, 24 Oct 2026): internal notices carry the project's logo top left and the INTERNAL NOTICE tag top
         # right; no wordmark (the logo, the sender and the eyebrow already say which project it is).
-        badge_html = (f'<span style="display:inline-block;padding:5px 10px;border-radius:999px;background:{GREEN};background-color:{GREEN};'
-                      f'color:{ON_GREEN};font-size:11px;font-weight:900;letter-spacing:.07em;text-transform:uppercase;font-family:{FONT_STACK};'
-                      f'white-space:nowrap;">{esc(badge or "Internal notice")}</span>')
-        left = (f'<img src="{esc(logo)}" width="40" height="40" alt="{esc(word)}" style="display:block;width:40px;height:40px;border-radius:11px;border:2px solid {GREEN};">'
+        # v2.7: the plain label from Amit's option A, in the notice colour.
+        badge_html = (f'<span style="color:{accent or GREEN};font-size:11px;font-weight:700;letter-spacing:2.4px;text-transform:uppercase;'
+                      f'font-family:{FONT_STACK};white-space:nowrap;">{esc(badge or "Internal notice")}</span>')
+        left = (f'<img src="{esc(logo)}" width="40" height="40" alt="{esc(word)}" style="display:block;width:40px;height:40px;border-radius:11px;{"" if accent else f"border:2px solid {GREEN};"}">'
                 if logo else
                 f'<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="40" height="40" align="center" {_bg(GREEN)}width:40px;height:40px;'
                 f'border-radius:11px;color:{ON_GREEN};font-weight:900;font-size:18px;font-family:{FONT_STACK};">{esc(tile or "R")}</td></tr></table>')
@@ -480,11 +801,32 @@ def _render_core(title: str, eyebrow_text: str, subtitle: str, blocks: list[dict
         f'</tr></table>')
     mood_td = (f'<td width="96" align="right" style="width:96px;padding:14px 18px 14px 0;vertical-align:middle;">'
                f'<img src="{esc(mood)}" width="96" height="96" alt="" style="display:block;width:96px;height:96px;"></td>') if mood else ""
-    header = panel(
-        f'<tr><td style="padding:24px 26px;">{eyebrow(eyebrow_text)}'
+    if figure and not hero:
+        header = _figure_header(eyebrow_text, figure, mood)
+    elif hero:
+        # v2.6.6 (1 Nov 2026, Amit chose "layout 2b" for the welcome): a centred, website-style header. The robot sits
+        # above the eyebrow, the title can end in a pink accent on its own line (the site's two-tone headline), and
+        # an optional button sits inside the card. hero = {"accent": "the list", "button": (label, url)}.
+        acc = f'<br><span style="color:{PINK}">{esc(hero["accent"])}</span>' if hero.get("accent") else ""
+        img = (f'<img src="{esc(mood)}" width="110" height="110" alt="" style="display:block;width:110px;height:110px;margin:0 auto;">'
+               if mood else "")
+        hb = button(*hero["button"]) if hero.get("button") else ""
+        header = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {_bg(CARD)}border-radius:22px;margin:0 0 14px;">'
+                  f'<tr><td align="center" style="padding:24px 22px 22px;text-align:center;">{img}'
+                  f'<div style="color:{PINK};font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;margin:10px 0 6px;'
+                  f'font-family:{FONT_STACK};">{esc(eyebrow_text)}</div>'
+                  f'<div style="font-family:{HEAD_STACK};font-size:34px;font-weight:400;letter-spacing:.01em;text-transform:uppercase;'
+                  f'line-height:1.04;color:{INK};">{esc(title)}{acc}</div>'
+                  f'<div style="font-size:15px;color:{MUTED};margin:10px 0 14px;font-family:{FONT_STACK};">{_segments(subtitle)}</div>'
+                  f'{hb}</td></tr></table>')
+    else:
+      header = panel(
+        f'<tr><td style="padding:24px 26px;">{eyebrow(eyebrow_text, accent) if accent else eyebrow(eyebrow_text)}'
         f'<div style="font-family:{HEAD_STACK};font-size:32px;font-weight:400;letter-spacing:.01em;text-transform:uppercase;'
         f'line-height:1.08;color:{INK};margin:0 0 8px;">{esc(title)}</div>'
         f'<div style="font-size:14px;color:{MUTED};font-family:{FONT_STACK};">{_segments(subtitle)}</div></td>{mood_td}</tr>')
+      if accent:   # v2.7: Amit's option A, the outline on the top card
+          header = header.replace("margin:0 0 14px;", f"margin:0 0 14px;border:2px solid {accent};", 1)
     cards = "".join(_block_html(b) for b in blocks)
     btns = (f'<div style="margin:4px 0 6px;">' + "".join(button(*b) for b in buttons) + "</div>") if buttons else ""
     foot = []
@@ -548,9 +890,42 @@ LMS_LOGO = "https://myrobotisa.com/email/lms.png"
 LMS_BRAND = ("L", "Last Man", "Standing", LMS_LOGO)
 DTL_LOGO = "https://myrobotisa.com/email/dtl-robot.png"   # v2.6.2 (Amit, 24 Oct 2026: option C, the lab flask)
 DTL_BRAND = ("D", "Day Trade", "Lab", DTL_LOGO)
-_INTERNAL = {"PAGE": "#0A0A0D", "CARD": "#17171D", "CARD_DEEP": "#101014", "HAIRLINE": "#2A2A33", "MUTED": "#B9B6C2",
-             "ON_GREEN": "#0A0A0D", "MUTED_BG": "#24242C", "GREEN_BG": "#12301F",
-             "PILL_COLORS": {"green": ("#0A0A0D", "#00E87A"), "amber": ("#2A1A00", "#FFC94D"), "red": ("#FFFFFF", "#FF4D7A"), "muted": ("#E6E3EC", "#3A3A44")}}
+# v2.9 (21 Nov 2026, Amit: "Lets use Petrol for all internal emails for all repos") — internal mail moves off black, now that
+# My Robot Trader's public site is the black theme. Only the background shades change (page, cards, insets, hairlines, the
+# muted text and pill tints that sit on them, and text on solid green/notice colours, which takes the page colour as before).
+# Everything else — notices, pink eyebrow, tags, robots, layout — is unchanged. Was: page #0A0A0D, card #17171D.
+_INTERNAL = {"PAGE": "#0B2530", "CARD": "#143746", "CARD_DEEP": "#10303D", "HAIRLINE": "#24505F", "MUTED": "#B7CFD8",
+             "ON_GREEN": "#0B2530", "MUTED_BG": "#1A4251", "GREEN_BG": "#12301F",
+             "PILL_COLORS": {"green": ("#0B2530", "#00E87A"), "amber": ("#2A1A00", "#FFA63D"), "red": ("#FFFFFF", "#FF4D7A"), "muted": ("#E6E3EC", "#2E5C6C")},
+             "SOLID_TAGS": {**SOLID_TAGS, "amber": ("#FFA63D", "#2A1A00"), "green": ("#00E87A", "#0B2530"), "muted": ("#2E5C6C", "#E6E3EC")}}   # v2.7: amber pills match the amber notice
+
+
+# v2.7 (Amit, 4 Nov 2026): the six internal notices. Robots live at myrobotisa.com/email/notice/<project>-<notice>.png, the
+# same art for every project with only the tag different. Change a colour here and in last-man-standing internal_email.ts.
+NOTICES = {"gold": "#FFC94D",     # a win
+           "red": "#FF4D7A",      # needs you now
+           "amber": "#FFA63D",    # needs you soon
+           "green": "#00E87A",    # all fine, no action
+           "blue": "#4DB8FF",     # for information
+           "violet": "#B388FF"}   # someone wrote in
+_NOTICE_BY_TYPE = (("gold", ("prize",)), ("violet", ("feedback", "community", "support")), ("blue", ("pr digest", "merges")))
+
+
+def notice_for(eyebrow_text="", badge=None, blocks=()):
+    """The notice for an email that didn't name one: its type first, then the worst status pill on its cards."""
+    words = f"{badge or ''} {eyebrow_text or ''}".lower()
+    for name, types in _NOTICE_BY_TYPE:
+        if any(t in words for t in types):
+            return name
+    kinds = {b["status"][1] for b in blocks or () if isinstance(b, dict) and isinstance(b.get("status"), (tuple, list)) and len(b["status"]) > 1}
+    for kind in ("red", "amber", "green"):
+        if kind in kinds:
+            return kind
+    return "blue"
+
+
+def notice_robot(notice, project=None):
+    return f"{_E}notice/{ {'sbh': 'sbh', 'lms': 'lms', 'dtl': 'dtl'}.get(project, 'isa') }-{notice}.png"
 
 
 def _project_of(brand, eyebrow_text):
@@ -570,7 +945,8 @@ def _project_of(brand, eyebrow_text):
 
 
 def render(title, eyebrow_text, subtitle, blocks, cta=None, footnote=None, brand=None, buttons=None, mood=None,
-           internal=True, tone=None, badge=None, scheme=None, label=None):
+           internal=True, tone=None, badge=None, scheme=None, label=None, hero=None, chip=None, notice=None, figure=None,
+           chip_tone=None):
     # v2.6.3 (Amit, 24 Oct 2026: "the robot graphic is part of the brand and should be written into the theme"):
     # every email carries a robot. A caller that names no mood gets the up robot on an up day, otherwise the calm one;
     # the project tag (I.S.A., S.B.H., L.M.S., D.T.L.) is swapped in below as before. mood=False opts out explicitly.
@@ -582,14 +958,19 @@ def render(title, eyebrow_text, subtitle, blocks, cta=None, footnote=None, brand
         scheme = "internal" if internal else "night"
     if scheme != "internal":
         return _render_core(title, eyebrow_text, subtitle, blocks, cta=cta, footnote=footnote, brand=brand, buttons=buttons,
-                            mood=mood, internal=internal, tone=tone, badge=badge, label=label)
+                            mood=mood, internal=internal, tone=tone, badge=badge, label=label, hero=hero, chip=chip, chip_tone=chip_tone,
+                            figure=figure)
     proj = _project_of(brand, eyebrow_text)
+    # v2.7: the notice decides the colours and the robot, whatever the caller asked for, so internal mail can't drift.
+    notice = notice or notice_for(eyebrow_text, badge, blocks)
+    accent = NOTICES[notice]
     base = {"sbh": SBH_BRAND, "mri": MRI_BRAND, "lms": LMS_BRAND, "dtl": DTL_BRAND}.get(proj) or tuple(brand or ((eyebrow_text.strip()[:1] or "R").upper(), eyebrow_text, ""))
     logo = base[3] if len(base) > 3 else None
     if proj == "sbh" and mood and mood.startswith(_E) and "/sbh/" not in mood:
         mood = _to_tagged(mood).replace(_E, _E + "sbh/")
     if proj in ("lms", "dtl") and mood and mood.startswith(_E) and f"/{proj}/" not in mood:
         mood = _to_tagged(mood).replace(_E + "sbh/", _E).replace(_E, _E + proj + "/")   # the same robots with an L.M.S. / D.T.L. tag
+    mood = notice_robot(notice, proj)
     if badge and badge.lower() not in ("internal", "internal notice") and not eyebrow_text.lower().startswith(badge.lower()):
         eyebrow_text = f"{badge} · {eyebrow_text}"
     if not logo and proj is None and brand and brand[1] and str(brand[1]).lower() not in eyebrow_text.lower():
@@ -599,13 +980,28 @@ def render(title, eyebrow_text, subtitle, blocks, cta=None, footnote=None, brand
     try:
         g.update(_INTERNAL)
         html = _render_core(title, eyebrow_text, subtitle, blocks, cta=cta, footnote=footnote, brand=ibrand, buttons=buttons,
-                            mood=mood, internal=True, tone=tone, badge="Internal notice")
+                            mood=mood, internal=True, tone=tone, badge="Internal notice", accent=accent)
     finally:
         g.update(saved)
     # v2.6.1: stop iOS Mail turning times, amounts and domains into blue underlined links.
     html = html.replace('<meta name="supported-color-schemes" content="light only">\n',
                         '<meta name="supported-color-schemes" content="light only">\n'
                         '<meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no">\n', 1)
+    # v2.6.8 (Amit, 2 Nov 2026: "email is stretched ... Gmail adds the white border ... fill in with black"): a long
+    # unbroken word in a heading (CLAUDE_CODE_OAUTH_TOKEN) pushed a 375px phone layout to 691px, so the iPhone Gmail app
+    # shrank the whole email to fit. Headings may now break mid-word. Keep `light only`: declaring dark, or nothing, makes
+    # the iPhone Gmail app invert the black page to white (tested on Amit's phone, 2 Nov 2026). Member mail is untouched.
+    # The iPhone Gmail app also leaves a light strip down each side of the message: a black outline paints over it. The
+    # strips above and below the message are Gmail's own and can't be reached (Test D on Amit's phone, 2 Nov 2026).
+    html = html.replace("font-family:Impact,", "word-break:break-word;overflow-wrap:anywhere;font-family:Impact,")
+    html = html.replace(f"border-left:4px solid {GREEN};", "")   # v2.7: only the top card has an outline
+    # v2.7: main buttons take the notice colour, as Last Man Standing's do (Amit, 4 Nov 2026: "consistent to all internal emails").
+    html = html.replace(f"background:{GREEN};background-color:{GREEN};color:{_INTERNAL['ON_GREEN']};border:2px solid {GREEN};",
+                        f"background:{accent};background-color:{accent};color:{_INTERNAL['ON_GREEN']};border:2px solid {accent};")
+    page_bg = _INTERNAL["PAGE"]
+    html = html.replace(f'class="mri-page" width="100%" cellpadding="0" cellspacing="0" bgcolor="{page_bg}" style="',
+                        f'class="mri-page" width="100%" cellpadding="0" cellspacing="0" bgcolor="{page_bg}" style="'
+                        f'box-shadow:0 0 0 20px {page_bg};outline:20px solid {page_bg};', 1)
     html = html.replace("<style>", "<style>a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !important;"
                         "font-size:inherit !important;font-family:inherit !important;font-weight:inherit !important;line-height:inherit !important}", 1)
     return html
