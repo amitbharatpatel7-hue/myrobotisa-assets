@@ -12,6 +12,8 @@ including the internal ones to me, and flag (Internal) in the subject"):
     `bgcolor` attribute as well as the inline background longhand, so Apple Mail and Outlook leave the colours alone;
   * `subject()` prefixes "(Internal) " unless `internal=False` — only emails to members or customers pass False.
 
+v2.11 (4 Dec 2026, Amit: "make it more obvious ... Pill at the top?") — member mail: render(chip_tone="pink") fills the top-bar
+  chip in pink, so a practice account's email reads "Practice" at a glance. CHIP_TONES marks it.
 v2.9 (21 Nov 2026, Amit) — internal mail only: the black scheme becomes "Petrol" (page #0B2530, cards #143746), because
   My Robot Trader's public site now uses black. Background shades only; see _INTERNAL. Member mail is unchanged.
 v2.8 (18 Nov 2026, Amit chose "A" for the daily P&L: "most people just want to see how much money the robot has lost or made") —
@@ -510,6 +512,7 @@ def _health(rows) -> str:
 #         "groups": [(label, total_text, [(name, value_text, share_text), ...]), ...],
 #         "lines": [(label, value_text), ...]}
 POT_BLOCK = True
+CHIP_TONES = ("pink",)   # v2.11: render(chip_tone="pink") is understood
 _POT_COLOURS = {"green": GREEN, "pink": PINK, "muted": MUTED}
 
 
@@ -737,6 +740,7 @@ def _render_core(title: str, eyebrow_text: str, subtitle: str, blocks: list[dict
            label: str | None = None,
            hero: dict | None = None,
            chip: str | None = None,
+           chip_tone: str | None = None,
            accent: str | None = None,
            figure: dict | None = None) -> str:
     # v2.5: badge overrides the green pill's text (default "Internal"), e.g. "Stock Boom Hunter" on the engine's own emails.
@@ -751,8 +755,12 @@ def _render_core(title: str, eyebrow_text: str, subtitle: str, blocks: list[dict
         # v2.6.4: member emails with a label: logo top left, what the email is for top right, no wordmark.
         # v2.6.7 (Amit, 1 Nov 2026, option B): chip="Adventurous" puts the member's strategy between the logo and the
         # label, in a quiet outline chip.
+        # v2.11 (Amit, 4 Dec 2026): chip_tone="pink" fills the chip in I.S.A. pink, so a practice account's email says
+        # "Practice" at the top and can't be mistaken for real money.
+        ring = (f'border:1.5px solid {PINK};background:{PINK};background-color:{PINK};' if chip_tone == "pink"
+                else f'border:1.5px solid {HAIRLINE};')
         mid = (f'<td align="center" style="vertical-align:middle;text-align:center;padding:0 8px;"><span style="display:inline-block;'
-               f'padding:5px 12px;border-radius:999px;border:1.5px solid {HAIRLINE};color:{INK};font-size:11px;font-weight:800;'
+               f'padding:5px 12px;border-radius:999px;{ring}color:{INK};font-size:11px;font-weight:800;'
                f'letter-spacing:.08em;text-transform:uppercase;font-family:{FONT_STACK};white-space:nowrap;">{esc(chip)}</span></td>') if chip else ""
         left = (f'<img src="{esc(logo)}" width="40" height="40" alt="{esc(word)}" style="display:block;width:40px;height:40px;border-radius:11px;border:2px solid {GREEN};">'
                 if logo else f'<span style="font-family:{HEAD_STACK};font-size:22px;text-transform:uppercase;color:{INK};">{esc(word)}{suffix_html}</span>')
@@ -937,7 +945,8 @@ def _project_of(brand, eyebrow_text):
 
 
 def render(title, eyebrow_text, subtitle, blocks, cta=None, footnote=None, brand=None, buttons=None, mood=None,
-           internal=True, tone=None, badge=None, scheme=None, label=None, hero=None, chip=None, notice=None, figure=None):
+           internal=True, tone=None, badge=None, scheme=None, label=None, hero=None, chip=None, notice=None, figure=None,
+           chip_tone=None):
     # v2.6.3 (Amit, 24 Oct 2026: "the robot graphic is part of the brand and should be written into the theme"):
     # every email carries a robot. A caller that names no mood gets the up robot on an up day, otherwise the calm one;
     # the project tag (I.S.A., S.B.H., L.M.S., D.T.L.) is swapped in below as before. mood=False opts out explicitly.
@@ -949,7 +958,7 @@ def render(title, eyebrow_text, subtitle, blocks, cta=None, footnote=None, brand
         scheme = "internal" if internal else "night"
     if scheme != "internal":
         return _render_core(title, eyebrow_text, subtitle, blocks, cta=cta, footnote=footnote, brand=brand, buttons=buttons,
-                            mood=mood, internal=internal, tone=tone, badge=badge, label=label, hero=hero, chip=chip,
+                            mood=mood, internal=internal, tone=tone, badge=badge, label=label, hero=hero, chip=chip, chip_tone=chip_tone,
                             figure=figure)
     proj = _project_of(brand, eyebrow_text)
     # v2.7: the notice decides the colours and the robot, whatever the caller asked for, so internal mail can't drift.

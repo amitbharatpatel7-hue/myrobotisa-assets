@@ -85,6 +85,12 @@ for brand, project in ((mail.SBH_BRAND, "sbh"), (mail.MRI_BRAND, "isa"), (mail.D
     if html.count("border:2px solid") != 1 or "border-left:4px" in html:
         failures.append(f"internal render for {project}: only the top card may have an outline")
 
+# Members' robots fetch the theme from the site copy (myrobotisa.com/email/lms_email.py, hub kit_build.py), not from
+# ops/. The copy sat at v2.6.5 from 25 Oct to 4 Dec 2026, so every member's daily P&L used a five-week-old layout.
+if (DOCS / "email/lms_email.py").read_bytes() != (ROOT / "ops/lms_email.py").read_bytes():
+    failures.append("docs/email/lms_email.py differs from ops/lms_email.py: copy it (cp ops/lms_email.py docs/email/), "
+                    "members' robots read the site copy")
+
 print(f"{checked} inline scripts parsed; members area version {versions['version.json']}")
 if failures:
     print("\n\n".join(failures))
