@@ -1,0 +1,113 @@
+{
+ "decided_at": "2026-11-08T08:19:12Z",
+ "env": "live",
+ "halted": false,
+ "nonce": "44f28f5c19ace5821274a267f1c6f36b",
+ "orders": [
+  {
+   "est_value": 197.13,
+   "quantity": -0.5878,
+   "reason": "no longer in strategy portfolio",
+   "side": "SELL",
+   "sleeve": "satellite",
+   "symbol": "AMD"
+  },
+  {
+   "est_value": 181.24,
+   "quantity": -0.3485,
+   "reason": "no longer in strategy portfolio",
+   "side": "SELL",
+   "sleeve": "satellite",
+   "symbol": "MU"
+  },
+  {
+   "est_value": 185.65,
+   "quantity": -1.4633,
+   "reason": "no longer in strategy portfolio",
+   "side": "SELL",
+   "sleeve": "satellite",
+   "symbol": "NTAP"
+  },
+  {
+   "est_value": 511.46,
+   "quantity": -1.0278,
+   "reason": "rebalance: exit",
+   "side": "SELL",
+   "sleeve": "core",
+   "symbol": "QQQ"
+  },
+  {
+   "est_value": 438.74,
+   "quantity": -6.88,
+   "reason": "rebalance: exit",
+   "side": "SELL",
+   "sleeve": "core",
+   "symbol": "SMH"
+  },
+  {
+   "est_value": 551.14,
+   "quantity": 14.7073,
+   "reason": "rebalance: enter",
+   "side": "BUY",
+   "sleeve": "core",
+   "symbol": "XLP"
+  }
+ ],
+ "risk_profile": "adventurous",
+ "version": 1,
+ "week": "2026-11-08",
+ "fills": [
+  {
+   "symbol": "AMD",
+   "side": "SELL",
+   "quantity": 0.5878,
+   "intended_value": 197.13,
+   "fill_value": 206.84,
+   "status": "FILLED"
+  },
+  {
+   "symbol": "MU",
+   "side": "SELL",
+   "quantity": 0.3485,
+   "intended_value": 181.24,
+   "fill_value": 182.17,
+   "status": "FILLED"
+  },
+  {
+   "symbol": "NTAP",
+   "side": "SELL",
+   "quantity": 1.4633,
+   "intended_value": 185.65,
+   "fill_value": 184.22,
+   "status": "FILLED"
+  },
+  {
+   "symbol": "QQQ",
+   "side": "SELL",
+   "quantity": 1.0278,
+   "intended_value": 511.46,
+   "fill_value": 501.68,
+   "status": "FILLED"
+  },
+  {
+   "symbol": "SMH",
+   "side": "SELL",
+   "quantity": 6.88,
+   "intended_value": 438.74,
+   "fill_value": 423.46,
+   "status": "FILLED"
+  },
+  {
+   "symbol": "XLP",
+   "side": "BUY",
+   "quantity": 14.707,
+   "intended_value": 551.14,
+   "fill_value": null,
+   "status": "UNMEASURED"
+  }
+ ],
+ "sha256": "3a85babf62227b9da83dc9b90fdfeedf2697d3a1aba83ede2a3aebdecbe2c175",
+ "commitment_matches": true,
+ "commitment_published_at": "2026-11-08T08:19:12Z",
+ "revealed_at": "2026-12-07T21:32:01Z"
+}
