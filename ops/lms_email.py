@@ -12,6 +12,9 @@ including the internal ones to me, and flag (Internal) in the subject"):
     `bgcolor` attribute as well as the inline background longhand, so Apple Mail and Outlook leave the colours alone;
   * `subject()` prefixes "(Internal) " unless `internal=False` — only emails to members or customers pass False.
 
+v2.12 (11 Dec 2026, Amit chose option B: "Videos needs to be separate tile and presented better") — internal mail: a block
+  can carry `views` {today, week, week_label, days, platforms, clips, note}: today's video views as the headline, a bar per
+  day (today green, pink label), one share bar per platform with today and total, and the top clips. VIEWS_BLOCK marks it.
 v2.11 (4 Dec 2026, Amit: "make it more obvious ... Pill at the top?") — member mail: render(chip_tone="pink") fills the top-bar
   chip in pink, so a practice account's email reads "Practice" at a glance. CHIP_TONES marks it.
 v2.9 (21 Nov 2026, Amit) — internal mail only: the black scheme becomes "Petrol" (page #0B2530, cards #143746), because
@@ -353,6 +356,78 @@ def _days(days, today=None) -> str:
     return f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;"><tr>{"".join(cells)}</tr></table>'
 
 
+VIEWS_BLOCK = True   # v2.12: blocks may carry `views` (see _views)
+
+
+def _views(v: dict) -> str:
+    """v2.12: the Videos card. v = {"today": int, "week": int, "week_label": str,
+    "days": [(label, views|None, is_today)], "platforms": [(name, colour, today, total)],
+    "clips": [(title, platform, colour, gained, is_new)], "note": str}. Plain tables only, so every mail app draws it."""
+    def lab(t):
+        return (f'<div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:{MUTED};'
+                f'font-family:{FONT_STACK};">{esc(t)}</div>')
+    head = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
+            f'<td valign="bottom"><div style="font-family:{HEAD_STACK};font-size:46px;line-height:1;color:{INK};">{int(v.get("today") or 0):,}</div>'
+            f'<div style="margin-top:4px;font-size:13px;color:{MUTED};font-family:{FONT_STACK};">views today</div></td>'
+            f'<td align="right" valign="bottom"><div style="font-size:13px;color:{MUTED};font-family:{FONT_STACK};">{esc(v.get("week_label") or "this week")}</div>'
+            f'<div style="font-family:{HEAD_STACK};font-size:24px;color:{INK};">{int(v.get("week") or 0):,}</div></td></tr></table>')
+    days = v.get("days") or []
+    strip = ""
+    if days:
+        mx = max([d[1] or 0 for d in days] + [1])
+        cells = []
+        for label, n, now in days:
+            h = 4 if not n else max(6, round(70 * n / mx))
+            col = GREEN if now else HAIRLINE
+            cells.append(
+                f'<td align="center" valign="bottom" style="padding:0 3px;vertical-align:bottom;">'
+                f'<div style="font-size:12px;font-weight:800;color:{INK if now else MUTED};font-family:{FONT_STACK};margin-bottom:4px;">'
+                f'{"–" if n is None else f"{n:,}"}</div>'
+                f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td height="{h}" {_bg(col)}height:{h}px;'
+                f'line-height:{h}px;font-size:0;border-radius:6px 6px 2px 2px;">&nbsp;</td></tr></table>'
+                f'<div style="margin-top:6px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;'
+                f'color:{PINK if now else MUTED};font-family:{FONT_STACK};">{esc(label)}</div></td>')
+        strip = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;margin-top:16px;">'
+                 f'<tr>{"".join(cells)}</tr></table>')
+    plats = v.get("platforms") or []
+    tot_today = sum(max(p[2] or 0, 0) for p in plats)
+    prow = (f'<tr><td></td><td></td><td align="right" style="padding-left:10px;">{lab("Today")}</td>'
+            f'<td align="right" style="padding-left:10px;">{lab("Total")}</td></tr>')
+    for name, colour, today, total in plats:
+        w = round(100 * max(today or 0, 0) / tot_today) if tot_today else 0
+        bar = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {_bg(CARD_DEEP)}border-radius:5px;"><tr>'
+               + (f'<td width="{w}%" height="10" {_bg(colour)}width:{w}%;height:10px;line-height:10px;font-size:0;border-radius:5px;">&nbsp;</td>' if w else "")
+               + f'<td height="10" style="height:10px;line-height:10px;font-size:0;">&nbsp;</td></tr></table>')
+        prow += (f'<tr><td style="padding:7px 10px 7px 0;white-space:nowrap;width:1%;font-size:13px;color:{INK};font-family:{FONT_STACK};">'
+                 f'<span style="display:inline-block;width:9px;height:9px;border-radius:5px;background:{colour};background-color:{colour};margin-right:6px;"></span>{esc(name)}</td>'
+                 f'<td style="padding:7px 0;">{bar}</td>'
+                 f'<td align="right" style="padding:7px 0 7px 10px;white-space:nowrap;width:1%;font-size:14px;font-weight:800;'
+                 f'color:{INK if today else MUTED};font-family:{FONT_STACK};">{"–" if today is None else f"+{today:,}"}</td>'
+                 f'<td align="right" style="padding:7px 0 7px 10px;white-space:nowrap;width:1%;font-size:12px;color:{MUTED};'
+                 f'font-family:{FONT_STACK};">{(total or 0):,}</td></tr>')
+    ptab = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;">{prow}</table>'
+            if plats else "")
+    clips = v.get("clips") or []
+    ctab = ""
+    if clips:
+        rows = ""
+        for i, (title, plat, colour, gained, new) in enumerate(clips, 1):
+            line = "" if i == 1 else f"border-top:1px solid {HAIRLINE};"
+            tag = (f' <span style="font-size:10px;font-weight:800;letter-spacing:.08em;color:#2A1A00;background:#FFD27A;'
+                   f'background-color:#FFD27A;padding:2px 6px;border-radius:6px;">NEW</span>') if new else ""
+            rows += (f'<tr><td valign="top" width="22" style="width:22px;padding:9px 0;font-family:{HEAD_STACK};font-size:18px;color:{MUTED};">{i}</td>'
+                     f'<td style="padding:9px 8px;{line}font-size:14px;line-height:1.35;color:{INK};font-family:{FONT_STACK};">{esc(title)}'
+                     f'<div style="margin-top:3px;font-size:12px;color:{MUTED};"><span style="display:inline-block;width:9px;height:9px;'
+                     f'border-radius:5px;background:{colour};background-color:{colour};margin-right:6px;"></span>{esc(plat)}{tag}</div></td>'
+                     f'<td align="right" valign="top" width="1%" style="width:1%;padding:9px 0;{line}white-space:nowrap;font-size:16px;'
+                     f'font-weight:800;color:{GREEN if gained else MUTED};font-family:{FONT_STACK};">+{gained:,}</td></tr>')
+        ctab = (f'<div style="margin-top:16px;">{lab("Top clips today")}</div>'
+                f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4px;">{rows}</table>')
+    note = (f'<div style="margin-top:10px;font-size:12px;line-height:1.5;color:{MUTED};font-family:{FONT_STACK};">{esc(v["note"])}</div>'
+            if v.get("note") else "")
+    return head + strip + ptab + ctab + note
+
+
 def _spark(sp: dict) -> str:
     """v2.4 (23 Oct 2026, approved by Amit): the pot over time as a row of thin bars built from table cells
     (no images, so it shows in every mail app). Latest bar green, the rest soft plum; start and end labelled beneath."""
@@ -579,6 +654,8 @@ def _block_body(block: dict) -> str:
 
 
 def _block_body_inner(block: dict) -> str:
+    if "views" in block:
+        return _views(block["views"])
     if "health" in block:
         return _health(block["health"])
     if "spark" in block:
