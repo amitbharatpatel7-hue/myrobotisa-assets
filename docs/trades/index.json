@@ -49,7 +49,9 @@
    "decided_at": "2026-11-15T08:19:06Z",
    "reveal_after": "2026-12-13T08:19:06Z",
    "published_at": "2026-11-15T08:19:06Z",
-   "status": "committed"
+   "status": "revealed",
+   "revealed_at": "2026-12-14T21:31:48Z",
+   "commitment_matches": true
   },
   "2026-11-22": {
    "sha256": "8e37b63bd0830033ac2e098780d45eaf6ff8044de0e05a88c7fb1adebf297abd",
@@ -84,5 +86,5 @@
    "status": "committed"
   }
  },
- "updated_at": "2026-12-13T08:19:17Z"
+ "updated_at": "2026-12-14T21:31:52Z"
 }
