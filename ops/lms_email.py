@@ -12,6 +12,10 @@ including the internal ones to me, and flag (Internal) in the subject"):
     `bgcolor` attribute as well as the inline background longhand, so Apple Mail and Outlook leave the colours alone;
   * `subject()` prefixes "(Internal) " unless `internal=False` — only emails to members or customers pass False.
 
+v2.13 (14 Dec 2026, Amit chose option A for the plan emails: "the bold number can be somewhat shocking") — member mail,
+  additive: figure={...} may carry `size` (px for the big number), `sub` (text, tone) drawn under it ("into cash" in green),
+  stats as (label, value, tone) where tone "sell" outlines the box in pink and "buy" in green, and `after`, a line under the
+  boxes. FIGURE_SPLIT marks it. Older callers (two-item stats, no sub) render exactly as before.
 v2.12 (11 Dec 2026, Amit chose option B: "Videos needs to be separate tile and presented better") — internal mail: a block
   can carry `views` {today, week, week_label, days, platforms, clips, note}: today's video views as the headline, a bar per
   day (today green, pink label), one share bar per platform with today and total, and the top clips. VIEWS_BLOCK marks it.
@@ -775,6 +779,7 @@ def _block_html(block: dict) -> str:
 # ---------------------------------------------------------------- public API
 # v2.8 (18 Nov 2026, Amit chose option A): the day's money is the headline of the member P&L email.
 FIGURE_HEADER = True
+FIGURE_SPLIT = True   # v2.13: figure sub/after/size and toned stats (see _figure_header)
 FIGURE_TONES = {"up": GREEN, "down": "#FF7AC0", "flat": INK}   # a down day is a soft pink, never red
 
 
@@ -786,8 +791,14 @@ def _figure_header(eyebrow_text: str, fig: dict, mood: str | None) -> str:
              f'style="display:block;width:56px;height:56px;"></td>') if mood else ""
     top = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="vertical-align:top;">{eyebrow(eyebrow_text)}'
            f'<div style="font-size:14px;color:{MUTED};font-family:{FONT_STACK};">{esc(fig.get("label") or "The robot today")}</div></td>{robot}</tr></table>')
-    big = (f'<div style="font-family:{HEAD_STACK};font-size:64px;font-weight:400;line-height:1;letter-spacing:.01em;color:{colour};'
-           f'margin:6px 0 10px;white-space:nowrap;">{esc(fig["value"])}</div>')
+    size = int(fig.get("size") or 64)
+    sub = fig.get("sub")
+    big = (f'<div style="font-family:{HEAD_STACK};font-size:{size}px;font-weight:400;line-height:1;letter-spacing:.01em;color:{colour};'
+           f'margin:6px 0 {4 if sub else 10}px;white-space:nowrap;">{esc(fig["value"])}</div>')
+    if sub:
+        st, stone = (sub, "up") if isinstance(sub, str) else (sub[0], sub[1] if len(sub) > 1 else "up")
+        big += (f'<div style="font-size:18px;font-weight:800;color:{FIGURE_TONES.get(stone, INK)};font-family:{FONT_STACK};'
+                f'margin:0 0 6px;">{esc(st)}</div>')
     line = f'<div style="font-size:17px;color:{INK};font-family:{FONT_STACK};">{_segments(fig.get("line") or "")}</div>' if fig.get("line") else ""
     stats = fig.get("stats") or []
     # v2.8.1 (Amit, 18 Nov 2026, option 2): the stats are two inset boxes in the body font, one-line labels, so a long label
@@ -796,14 +807,33 @@ def _figure_header(eyebrow_text: str, fig: dict, mood: str | None) -> str:
     n = len(stats)
     cells = "".join(
         f'<td width="{100 // n}%" style="width:{100 // n}%;padding:{"0 5px 0 0" if i == 0 else "0 0 0 5px" if i == n - 1 else "0 5px"};vertical-align:top;">'
-        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {_bg(CARD_DEEP)}border-radius:{PANEL_RADIUS}px;border:2px solid {GREEN};"><tr><td style="padding:12px 14px;">'
-        f'<div style="font-size:12px;color:{MUTED};font-family:{FONT_STACK};white-space:nowrap;">{esc(k)}</div>'
-        f'<div style="font-size:20px;font-weight:800;color:{INK};font-family:{FONT_STACK};margin-top:2px;white-space:nowrap;">{esc(v)}</div>'
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {_bg(CARD_DEEP)}border-radius:{PANEL_RADIUS}px;border:2px solid {_stat_edge(st)};"><tr><td style="padding:12px 14px;">'
+        f'{_stat_label(st)}'
+        f'<div style="font-size:20px;font-weight:800;color:{INK};font-family:{FONT_STACK};margin-top:2px;white-space:nowrap;">{esc(st[1])}</div>'
         f'</td></tr></table></td>'
-        for i, (k, v) in enumerate(stats))
+        for i, st in enumerate(stats))
     grid = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 0;"><tr>{cells}</tr></table>'
             if cells else "")
-    return panel(f'<tr><td style="padding:22px 24px 24px;">{top}{big}{line}{grid}</td></tr>')
+    after = (f'<div style="margin-top:14px;font-size:15px;color:{INK};font-family:{FONT_STACK};">{_segments(fig["after"])}</div>'
+             if fig.get("after") else "")
+    return panel(f'<tr><td style="padding:22px 24px 24px;">{top}{big}{line}{grid}{after}</td></tr>')
+
+
+SELL_EDGE = "#FF4D7A"   # the receipt's "Selling" pink, so the header box and the order list match
+_STAT_EDGES = {"sell": SELL_EDGE, "buy": GREEN}
+
+
+def _stat_edge(st) -> str:
+    return _STAT_EDGES.get(st[2] if len(st) > 2 else "", GREEN)
+
+
+def _stat_label(st) -> str:
+    """v2.13: a toned box ("sell"/"buy") has its label in caps in the edge colour; a plain one keeps the muted label."""
+    tone = st[2] if len(st) > 2 else ""
+    if tone in _STAT_EDGES:
+        return (f'<div style="font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:{_STAT_EDGES[tone]};'
+                f'font-family:{FONT_STACK};white-space:nowrap;">{esc(st[0])}</div>')
+    return f'<div style="font-size:12px;color:{MUTED};font-family:{FONT_STACK};white-space:nowrap;">{esc(st[0])}</div>'
 
 
 def _render_core(title: str, eyebrow_text: str, subtitle: str, blocks: list[dict],
