@@ -1,0 +1,65 @@
+{
+ "decided_at": "2026-11-15T08:19:06Z",
+ "env": "live",
+ "halted": false,
+ "nonce": "811e733bd3a5c76b35cc18d7297b03d3",
+ "orders": [
+  {
+   "est_value": 251.61,
+   "quantity": 0.6223,
+   "reason": "strategy entry",
+   "side": "BUY",
+   "sleeve": "satellite",
+   "symbol": "AMD"
+  },
+  {
+   "est_value": 251.61,
+   "quantity": 0.8839,
+   "reason": "strategy entry",
+   "side": "BUY",
+   "sleeve": "satellite",
+   "symbol": "TLN"
+  },
+  {
+   "est_value": 560.73,
+   "quantity": 14.0662,
+   "reason": "rebalance: retry",
+   "side": "BUY",
+   "sleeve": "core",
+   "symbol": "XLB"
+  }
+ ],
+ "risk_profile": "adventurous",
+ "version": 1,
+ "week": "2026-11-15",
+ "fills": [
+  {
+   "symbol": "AMD",
+   "side": "BUY",
+   "quantity": 0.6223,
+   "intended_value": 251.61,
+   "fill_value": 238.14,
+   "status": "FILLED"
+  },
+  {
+   "symbol": "TLN",
+   "side": "BUY",
+   "quantity": 0.8839,
+   "intended_value": 251.61,
+   "fill_value": 248.51,
+   "status": "FILLED"
+  },
+  {
+   "symbol": "XLB",
+   "side": "BUY",
+   "quantity": 14.066,
+   "intended_value": 560.73,
+   "fill_value": null,
+   "status": "UNMEASURED"
+  }
+ ],
+ "sha256": "956b304a5d9d3063fe24f0e40e03cbf2db384621f3e00a387ca7bc5c575513c8",
+ "commitment_matches": true,
+ "commitment_published_at": "2026-11-15T08:19:06Z",
+ "revealed_at": "2026-12-14T21:31:48Z"
+}
