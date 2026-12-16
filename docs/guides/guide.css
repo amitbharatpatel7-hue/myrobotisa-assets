@@ -343,4 +343,5 @@
   .guide ul,.guide ol{margin:0 0 16px;padding-left:22px} .guide li{margin:8px 0;padding-left:4px} .guide li::marker{color:var(--green);font-weight:800}
   .guide .vs-wrap{margin-bottom:16px} .guide .vs-table.two{min-width:0} .guide .vs-table tbody th{width:auto;min-width:130px}
   .guide .vs-table td{font-size:15px} .guide .vs-table.two tbody th{width:48%}
+  .guide .nl-list{padding:0;margin:18px 0} .guide .nl-list li{margin:0;padding:16px 18px} .guide .nl-list a{display:block;font-size:17px;line-height:1.4} .guide .nl-list p{margin:6px 0 0;color:var(--muted);font-size:15px}
   .guide .end{margin-top:32px;padding-top:18px;border-top:1px solid var(--rule)} .guide .end p{color:var(--muted);font-size:14px}
