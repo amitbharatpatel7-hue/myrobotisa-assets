@@ -12,6 +12,9 @@ including the internal ones to me, and flag (Internal) in the subject"):
     `bgcolor` attribute as well as the inline background longhand, so Apple Mail and Outlook leave the colours alone;
   * `subject()` prefixes "(Internal) " unless `internal=False` — only emails to members or customers pass False.
 
+v2.14 (21 Dec 2026, Amit chose "C with A's shorter list" for the Sunday plan) - member mail, additive: a block
+  {"change": [(label, split), ...]} draws one labelled pot bar per row, in the pot card's colours: the pot now, and after
+  the plan. CHANGE_BLOCK marks it.
 v2.13 (14 Dec 2026, Amit chose option A for the plan emails: "the bold number can be somewhat shocking") — member mail,
   additive: figure={...} may carry `size` (px for the big number), `sub` (text, tone) drawn under it ("into cash" in green),
   stats as (label, value, tone) where tone "sell" outlines the box in pink and "buy" in green, and `after`, a line under the
@@ -620,6 +623,18 @@ def _pot(p: dict) -> str:
     return f'{head}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{"".join(rows)}</table>'
 
 
+CHANGE_BLOCK = True
+
+
+def _change(rows) -> str:
+    """v2.14: the same pot at two moments, one bar under the other, so the eye compares them. rows: (label, split as in `pot`)."""
+    out = []
+    for i, (label, split) in enumerate(rows):
+        out.append(f'<div style="margin:{0 if i == 0 else 16}px 0 6px;font-size:14px;font-weight:700;color:{INK};font-family:{FONT_STACK};">{esc(label)}</div>'
+                   + _pot({"split": split}))
+    return "".join(out)
+
+
 # v2.7.3 (6 Nov 2026, Amit picked option A): the safety stop card, laid out like the pot card. A bar of table cells runs from
 # the stop to the high point and empties as the pot falls, then the figures line up the same way as the pot's.
 #   safety: {"fill": 20, "tone": "green"|"amber"|"muted", "ends": (left_label, right_label),
@@ -677,6 +692,8 @@ def _block_body_inner(block: dict) -> str:
         return _ticks(block["ticks"]) + (_prose(block["prose"]) if block.get("prose") else "")
     if "milestone" in block:
         return _milestone(block["milestone"])
+    if "change" in block:
+        return _change(block["change"])
     if "pot" in block:
         return _pot(block["pot"])
     if "safety" in block:
