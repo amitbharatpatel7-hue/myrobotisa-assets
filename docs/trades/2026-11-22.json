@@ -1,0 +1,65 @@
+{
+ "decided_at": "2026-11-22T08:19:19Z",
+ "env": "live",
+ "halted": false,
+ "nonce": "38f902154c068257324ff52c87334402",
+ "orders": [
+  {
+   "est_value": 216.27,
+   "quantity": -1.6361,
+   "reason": "no longer in strategy portfolio",
+   "side": "SELL",
+   "sleeve": "satellite",
+   "symbol": "ANET"
+  },
+  {
+   "est_value": 209.07,
+   "quantity": -0.6223,
+   "reason": "no longer in strategy portfolio",
+   "side": "SELL",
+   "sleeve": "satellite",
+   "symbol": "AMD"
+  },
+  {
+   "est_value": 225.98,
+   "quantity": -0.8839,
+   "reason": "no longer in strategy portfolio",
+   "side": "SELL",
+   "sleeve": "satellite",
+   "symbol": "TLN"
+  }
+ ],
+ "risk_profile": "adventurous",
+ "version": 1,
+ "week": "2026-11-22",
+ "fills": [
+  {
+   "symbol": "ANET",
+   "side": "SELL",
+   "quantity": 1.6361,
+   "intended_value": 216.27,
+   "fill_value": 231.13,
+   "status": "FILLED"
+  },
+  {
+   "symbol": "AMD",
+   "side": "SELL",
+   "quantity": 0.6223,
+   "intended_value": 209.07,
+   "fill_value": 226.19,
+   "status": "FILLED"
+  },
+  {
+   "symbol": "TLN",
+   "side": "SELL",
+   "quantity": 0.8839,
+   "intended_value": 225.98,
+   "fill_value": 240.42,
+   "status": "FILLED"
+  }
+ ],
+ "sha256": "8e37b63bd0830033ac2e098780d45eaf6ff8044de0e05a88c7fb1adebf297abd",
+ "commitment_matches": true,
+ "commitment_published_at": "2026-11-22T08:19:20Z",
+ "revealed_at": "2026-12-21T21:32:07Z"
+}
