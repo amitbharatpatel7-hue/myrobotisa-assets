@@ -12,6 +12,10 @@ including the internal ones to me, and flag (Internal) in the subject"):
     `bgcolor` attribute as well as the inline background longhand, so Apple Mail and Outlook leave the colours alone;
   * `subject()` prefixes "(Internal) " unless `internal=False` — only emails to members or customers pass False.
 
+v2.14 (21 Dec 2026, Amit chose "C with A's shorter list" for the Sunday plan) - member mail, additive: a block
+  {"change": [(label, split), ...]} draws one labelled pot bar per row, in the pot card's colours: the pot now, and after
+  the plan. CHANGE_BLOCK marks it. A `pot` may carry `colours` ({group label: "green"|"pink"|"muted"}): its groups are then
+  drawn in the bar's colours, each holding with its own bar. Without it the pot card renders exactly as before.
 v2.13 (14 Dec 2026, Amit chose option A for the plan emails: "the bold number can be somewhat shocking") — member mail,
   additive: figure={...} may carry `size` (px for the big number), `sub` (text, tone) drawn under it ("into cash" in green),
   stats as (label, value, tone) where tone "sell" outlines the box in pink and "buy" in green, and `after`, a line under the
@@ -595,7 +599,50 @@ CHIP_TONES = ("pink",)   # v2.11: render(chip_tone="pink") is understood
 _POT_COLOURS = {"green": GREEN, "pink": PINK, "muted": MUTED}
 
 
+_POT_TEXT = {"green": GREEN, "pink": "#FF7AC0", "muted": MUTED}   # the brand pink is too dark for small text on the card
+
+
+def _pot_colour(p: dict) -> str:
+    """v2.14: the pot card in colour. Each group has a dot, name and total in its colour; each holding a bar, longest = the
+    biggest holding, so sizes compare at a glance. The figures say the same with colours or images off."""
+    kinds, groups, lines = p["colours"], p.get("groups") or [], p.get("lines") or []
+    num = lambda share: int("".join(ch for ch in str(share) if ch.isdigit()) or 0)   # noqa: E731
+    top = max([num(sh) for _, _, items in groups for _, _, sh in items] or [1]) or 1
+    out = []
+
+    def head(label, total, kind, gap):
+        c = _POT_TEXT.get(kind, MUTED)
+        return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:{gap}px;"><tr>'
+                f'<td style="padding:0 8px 0 0;font-size:16px;font-weight:800;color:{c};font-family:{FONT_STACK};">'
+                f'<span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:{_POT_COLOURS.get(kind, MUTED)};'
+                f'background-color:{_POT_COLOURS.get(kind, MUTED)};margin-right:8px;"></span>{esc(label)}</td>'
+                f'<td align="right" style="font-size:16px;font-weight:800;color:{c};font-family:{FONT_STACK};white-space:nowrap;">{esc(total)}</td></tr></table>')
+
+    for i, (label, total, items) in enumerate(groups):
+        kind = kinds.get(label, "muted")
+        out.append(head(label, total, kind, 0 if i == 0 else 22))
+        for name, value, share in items:
+            w = max(4, min(100, round(num(share) / top * 100)))
+            rest = f'<td width="{100 - w}%" height="6" {_bg(CARD_DEEP)}width:{100 - w}%;height:6px;line-height:6px;font-size:1px;">&nbsp;</td>' if w < 100 else ""
+            out.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr>'
+                       f'<td style="padding-right:8px;font-size:15px;line-height:1.35;color:{INK};font-family:{FONT_STACK};">{esc(name)}</td>'
+                       f'<td align="right" valign="top" style="font-size:15px;font-weight:700;color:{INK};font-family:{FONT_STACK};white-space:nowrap;">{esc(value)}'
+                       f' <span style="font-size:12px;font-weight:400;color:{MUTED};">&nbsp;{esc(share)}</span></td></tr></table>'
+                       f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;border-radius:3px;overflow:hidden;margin-top:6px;"><tr>'
+                       f'<td width="{w}%" height="6" {_bg(_POT_COLOURS.get(kind, MUTED))}width:{w}%;height:6px;line-height:6px;font-size:1px;">&nbsp;</td>{rest}</tr></table>')
+    for label, value in lines[:-1]:
+        out.append(head(label, value, kinds.get(label, "muted"), 22))
+    if lines:
+        label, value = lines[-1]
+        out.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" {_bg(CARD_DEEP)}border-radius:{PANEL_RADIUS}px;border:2px solid {GREEN};margin-top:20px;"><tr>'
+                   f'<td style="padding:12px 14px;font-size:15px;font-weight:800;color:{INK};font-family:{FONT_STACK};">{esc(label)}</td>'
+                   f'<td align="right" style="padding:12px 14px;font-family:{HEAD_STACK};font-size:22px;color:{INK};white-space:nowrap;">{esc(value)}</td></tr></table>')
+    return "".join(out)
+
+
 def _pot(p: dict) -> str:
+    if p.get("colours"):
+        return _pot_colour(p)
     parts = [(lab, pct, _POT_COLOURS.get(kind, MUTED)) for lab, pct, kind in p.get("split") or [] if pct > 0]
     bar = "".join(f'<td width="{pct}%" height="12" {_bg(c)}width:{pct}%;height:12px;line-height:12px;font-size:1px;">&nbsp;</td>' for _, pct, c in parts)
     key = "".join(f'<td style="padding-top:8px;font-size:12px;color:{MUTED};font-family:{FONT_STACK};white-space:nowrap;">'
@@ -618,6 +665,18 @@ def _pot(p: dict) -> str:
     for i, (label, value) in enumerate(lines):
         rows.append(sum_row(label, value, INK if i == len(lines) - 1 else MUTED))
     return f'{head}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">{"".join(rows)}</table>'
+
+
+CHANGE_BLOCK = True
+
+
+def _change(rows) -> str:
+    """v2.14: the same pot at two moments, one bar under the other, so the eye compares them. rows: (label, split as in `pot`)."""
+    out = []
+    for i, (label, split) in enumerate(rows):
+        out.append(f'<div style="margin:{0 if i == 0 else 16}px 0 6px;font-size:14px;font-weight:700;color:{INK};font-family:{FONT_STACK};">{esc(label)}</div>'
+                   + _pot({"split": split}))
+    return "".join(out)
 
 
 # v2.7.3 (6 Nov 2026, Amit picked option A): the safety stop card, laid out like the pot card. A bar of table cells runs from
@@ -677,6 +736,8 @@ def _block_body_inner(block: dict) -> str:
         return _ticks(block["ticks"]) + (_prose(block["prose"]) if block.get("prose") else "")
     if "milestone" in block:
         return _milestone(block["milestone"])
+    if "change" in block:
+        return _change(block["change"])
     if "pot" in block:
         return _pot(block["pot"])
     if "safety" in block:
