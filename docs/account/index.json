@@ -246,7 +246,13 @@
    "sealed_at": "2026-12-22T21:31:14Z",
    "ots": true,
    "status": "sealed"
+  },
+  "2026-12-23-live": {
+   "sha256": "164e430291984d28fbb7a94442c3664325a7ad88885d569e30df526d6ed27118",
+   "sealed_at": "2026-12-23T21:31:11Z",
+   "ots": true,
+   "status": "sealed"
   }
  },
- "updated_at": "2026-12-22T21:31:14Z"
+ "updated_at": "2026-12-23T21:31:11Z"
 }
