@@ -1,0 +1,24 @@
+{
+ "decided_at": "2026-11-29T08:19:14Z",
+ "env": "live",
+ "halted": false,
+ "nonce": "8a32d073b3e5dedf65f96a24ef130d82",
+ "orders": [
+  {
+   "est_value": 247.63,
+   "quantity": 1.8565,
+   "reason": "strategy entry",
+   "side": "BUY",
+   "sleeve": "satellite",
+   "symbol": "ANET"
+  }
+ ],
+ "risk_profile": "adventurous",
+ "version": 1,
+ "week": "2026-11-29",
+ "fills": [],
+ "sha256": "41bf3f710241b80d67e324e904cf5666fd8077166142e79ff8402767d1481e1f",
+ "commitment_matches": true,
+ "commitment_published_at": "2026-11-29T08:19:15Z",
+ "revealed_at": "2026-12-28T21:31:58Z"
+}
